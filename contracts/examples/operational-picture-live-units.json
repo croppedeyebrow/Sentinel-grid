@@ -1,0 +1,43 @@
+{
+  "kind": "UNITS",
+  "revision": 2,
+  "sentAt": "2026-11-12T09:00:01Z",
+  "units": [
+    {
+      "id": "30000000-0000-0000-0000-000000000002",
+      "callsign": "SG-02",
+      "displayName": "Sentinel Two",
+      "status": "UNKNOWN",
+      "position": {
+        "value": {
+          "latitude": 37.5685,
+          "longitude": 126.982
+        },
+        "observedAt": "2026-11-12T08:40:00Z",
+        "receivedAt": "2026-11-12T08:40:00Z",
+        "freshness": "STALE"
+      },
+      "battery": {
+        "value": 58,
+        "observedAt": "2026-11-12T08:59:58Z",
+        "receivedAt": "2026-11-12T09:00:00Z",
+        "freshness": "STALE"
+      },
+      "link": {
+        "value": 72,
+        "observedAt": "2026-11-12T08:40:00Z",
+        "receivedAt": "2026-11-12T08:40:00Z",
+        "freshness": "STALE"
+      },
+      "stream": {
+        "state": "STREAMING",
+        "sessionId": "seed-session-sg02",
+        "sessionStartedAt": "2026-11-12T08:32:00Z",
+        "lastReceivedAt": "2026-11-12T09:00:00Z",
+        "reconnected": false,
+        "missingFrames": 3,
+        "rejectedFrames": 0
+      }
+    }
+  ]
+}

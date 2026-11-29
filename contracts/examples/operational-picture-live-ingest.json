@@ -1,0 +1,9 @@
+{
+  "kind": "INGEST",
+  "revision": 3,
+  "sentAt": "2026-11-12T09:00:04Z",
+  "ingest": {
+    "state": "NOT_RECEIVING",
+    "lastEventAt": "2026-11-12T09:00:00Z"
+  }
+}

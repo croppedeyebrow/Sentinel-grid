@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentinel-grid.local/schemas/operational-picture-live-request.schema.json",
+  "title": "Operational Picture live request",
+  "description": "The only thing a console sends over the live feed. A client that sees a hole in the revisions asks for the whole picture instead of guessing what it missed; the server answers with a SNAPSHOT at the next revision.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "seenRevision"],
+  "properties": {
+    "kind": { "const": "RESYNC" },
+    "seenRevision": {
+      "description": "The last revision the client applied, or null if it has not applied a snapshot yet. It is sent so a gap can be diagnosed from the server's logs rather than guessed at; the answer is the same either way.",
+      "type": ["integer", "null"],
+      "minimum": 1
+    }
+  }
+}

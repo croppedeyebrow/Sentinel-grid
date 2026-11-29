@@ -13,6 +13,50 @@ tests on purpose.
 | --- | --- | --- | --- |
 | GET | `/api/v1/operational-picture` | — | [operational-picture.schema.json](schemas/operational-picture.schema.json) |
 
+### Operational Picture live feed (Day 05–06, phase 2)
+
+| Method | Path | Direction | Payload |
+| --- | --- | --- | --- |
+| GET (WebSocket upgrade) | `/api/v1/operational-picture/live` | server → client | [operational-picture-live-message.schema.json](schemas/operational-picture-live-message.schema.json) |
+| | | client → server | [operational-picture-live-request.schema.json](schemas/operational-picture-live-request.schema.json) |
+
+The feed is **additive**: `GET /api/v1/operational-picture` keeps working
+unchanged, which is what lets a console fall back to polling when the socket is
+unavailable and say so on screen.
+
+| Message | When | Carries |
+| --- | --- | --- |
+| `SNAPSHOT` | On connect, and in answer to a resync | The whole picture, exactly the read response |
+| `UNITS` | A unit's projection changed | Only the changed units, whole, never an empty list |
+| `INGEST` | The platform's intake changed **state** | The `ingest` object |
+| `RESYNC` | Client saw a hole in the revisions | Nothing but the revision it last applied |
+
+Rules the messages obey, and which both sides' tests assert:
+
+- **A feed opens with a snapshot.** A delta without a base is not a picture.
+- **`revision` increases by one per message, per connection.** It answers "did
+  I miss anything", not "which version of the world is this", so it starts
+  again for each client and a resync does not rewind it — the client takes the
+  snapshot's revision as its new expectation.
+- **A gap is not applied.** A client that can tell it missed a message asks for
+  the whole picture instead of rendering one built on changes it never
+  received.
+- **Nothing is sent for a change that changed nothing.** Duplicates and
+  measurements older than what is stored apply nothing and spend no revision.
+- **The intake state goes before the units it explains**, so a client never has
+  to interpret a unit's silence without the fact behind it. A newer
+  `lastEventAt` alone is not a state change and is not pushed; it travels with
+  the next snapshot.
+- **A delta carries whole units, not field patches.** The client replaces by
+  id, so applying the same message twice leaves the same screen and no merge
+  rule lives in the browser. A unit nobody mentioned keeps its reading and goes
+  on ageing against the policy.
+
+The unit and `ingest` shapes are **referenced** from the read contract rather
+than restated: a pushed unit is the same unit. Both resources are registered
+when the message schema is compiled, so changing the read shape fails the live
+feed's tests too.
+
 ### Patrol Mission (Day 03–04)
 
 | Method | Path | Request | Success | Notes |
