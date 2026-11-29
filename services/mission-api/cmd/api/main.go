@@ -67,6 +67,26 @@ func run(logger *slog.Logger) error {
 	streamClient := redis.NewClient(telemetryClient)
 	defer func() { _ = streamClient.Close() }()
 
+	// The consumer and the picture know about each other: the consumer
+	// announces what it applied, and the picture reports the consumer's intake
+	// state. The probe breaks that circle — before the consumer exists it
+	// reports UNKNOWN, which is exactly what an unanswered question is.
+	probe := &ingestProbe{}
+
+	pictureReader := pictureadapter.NewPostgresReader(pool)
+	pictureService := pictureapp.NewService(pictureReader, pictureapp.WithIngestStatus(probe.status))
+	pictureadapter.NewHandler(pictureService, pictureReader, logger).Register(mux)
+
+	// The live feed carries what the consumer just applied. The change is
+	// re-read through the same reader the endpoint uses, so a pushed unit is
+	// the same unit a plain read would return.
+	liveService := pictureapp.NewLiveService(pictureReader, pictureapp.WithLiveIngestStatus(probe.status))
+	hub := pictureadapter.NewHub(logger)
+	defer hub.CloseAll()
+	pictureadapter.
+		NewLiveHandler(pictureService, liveService, hub, settings.AllowedOrigins, logger).
+		Register(mux)
+
 	streamReader := telemetryadapter.NewStreamReader(
 		streamClient,
 		telemetryadapter.StreamConfig{
@@ -74,23 +94,24 @@ func run(logger *slog.Logger) error {
 			Group:    settings.TelemetryGroup,
 			Consumer: settings.TelemetryConsumer,
 		},
-		telemetryapp.NewConsumer(telemetryadapter.NewPostgresRepository(pool)),
+		telemetryapp.NewConsumer(
+			telemetryadapter.NewPostgresRepository(pool),
+			telemetryapp.WithAnnounce(announceChange(liveService, hub, logger)),
+		),
 		logger,
 	)
-
-	pictureReader := pictureadapter.NewPostgresReader(pool)
-	pictureadapter.
-		NewHandler(
-			pictureapp.NewService(pictureReader, pictureapp.WithIngestStatus(ingestStatus(streamReader))),
-			pictureReader,
-			logger,
-		).
-		Register(mux)
+	probe.reader = streamReader
 
 	missionRepository := missionadapter.NewPostgresRepository(pool)
 	missionadapter.
 		NewHandler(missionapp.NewService(missionRepository, ids.NewUUID), logger).
 		Register(mux)
+
+	// The intake state is also watched on a timer, because the case that
+	// matters most produces no applies at all: when ingest breaks, nothing
+	// arrives, so a change announced only by applying would never be
+	// announced.
+	go watchIngest(ctx, liveService, hub, logger)
 
 	go func() {
 		logger.Info("telemetry consumer starting",
@@ -131,19 +152,87 @@ func run(logger *slog.Logger) error {
 	return server.Shutdown(shutdownCtx)
 }
 
-// ingestStatus translates the stream reader's account of itself into the fact
+// ingestProbe translates the stream reader's account of itself into the fact
 // the Operational Picture publishes. The translation lives here so the
-// telemetry adapter does not have to know about the picture's domain.
-func ingestStatus(reader *telemetryadapter.StreamReader) pictureapp.IngestStatus {
-	return func() picturedomain.Ingest {
-		status := reader.Status()
-		switch {
-		case !status.Known:
-			return picturedomain.Ingest{State: picturedomain.IngestUnknown, LastEventAt: status.LastEventAt}
-		case status.Reachable:
-			return picturedomain.Ingest{State: picturedomain.IngestReceiving, LastEventAt: status.LastEventAt}
-		default:
-			return picturedomain.Ingest{State: picturedomain.IngestNotReceiving, LastEventAt: status.LastEventAt}
+// telemetry adapter does not have to know about the picture's domain, and the
+// indirection lets the picture be wired before the consumer that feeds it.
+type ingestProbe struct {
+	reader *telemetryadapter.StreamReader
+}
+
+func (p *ingestProbe) status() picturedomain.Ingest {
+	if p.reader == nil {
+		return picturedomain.Ingest{State: picturedomain.IngestUnknown}
+	}
+
+	status := p.reader.Status()
+	switch {
+	case !status.Known:
+		return picturedomain.Ingest{State: picturedomain.IngestUnknown, LastEventAt: status.LastEventAt}
+	case status.Reachable:
+		return picturedomain.Ingest{State: picturedomain.IngestReceiving, LastEventAt: status.LastEventAt}
+	default:
+		return picturedomain.Ingest{State: picturedomain.IngestNotReceiving, LastEventAt: status.LastEventAt}
+	}
+}
+
+// announceChange pushes what the consumer just applied.
+//
+// Announcing never fails an apply: the projection and the receipt are already
+// stored, and a console that missed a push recovers on its next snapshot.
+func announceChange(
+	live *pictureapp.LiveService,
+	hub *pictureadapter.Hub,
+	logger *slog.Logger,
+) telemetryapp.Announce {
+	return func(ctx context.Context, unitID string) {
+		if hub.Subscribers() == 0 {
+			// Nobody is watching, so there is nothing to tell and no reason to
+			// read the unit back.
+			return
+		}
+
+		change, err := live.UnitsChanged(ctx, []string{unitID})
+		if err != nil {
+			logger.WarnContext(ctx, "live feed could not read a changed unit",
+				slog.String("unit", unitID), slog.Any("error", err))
+			return
+		}
+		if ingest := live.IngestChange(); ingest != nil {
+			change.Ingest = ingest
+		}
+
+		hub.Broadcast(change, time.Now().UTC())
+	}
+}
+
+// watchIngest announces the platform's intake changing state.
+func watchIngest(
+	ctx context.Context,
+	live *pictureapp.LiveService,
+	hub *pictureadapter.Hub,
+	logger *slog.Logger,
+) {
+	const every = 2 * time.Second
+
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if hub.Subscribers() == 0 {
+				continue
+			}
+			ingest := live.IngestChange()
+			if ingest == nil {
+				continue
+			}
+			logger.InfoContext(ctx, "live feed reporting intake change",
+				slog.String("state", string(ingest.Reported())))
+			hub.Broadcast(pictureapp.IngestOnly(*ingest), time.Now().UTC())
 		}
 	}
 }

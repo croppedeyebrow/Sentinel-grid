@@ -90,6 +90,39 @@ type patrolUnitDTO struct {
 	Stream      streamDTO                `json:"stream"`
 }
 
+// newPatrolUnitDTO is the one place a unit becomes JSON.
+//
+// The live feed pushes units through it too, so a pushed unit is not merely
+// validated against the same schema as a read one — it is built by the same
+// code. Two functions producing "the same" shape is how two shapes begin.
+func newPatrolUnitDTO(unit domain.PatrolUnitView) patrolUnitDTO {
+	return patrolUnitDTO{
+		ID:          unit.UnitID,
+		Callsign:    unit.Callsign,
+		DisplayName: unit.DisplayName,
+		Status:      string(unit.Status),
+		Position:    observedPosition(unit.Position),
+		Battery:     observedPercent(unit.Battery),
+		Link:        observedPercent(unit.Link),
+		Stream:      newStreamDTO(unit),
+	}
+}
+
+func newPatrolUnitDTOs(units []domain.PatrolUnitView) []patrolUnitDTO {
+	published := make([]patrolUnitDTO, 0, len(units))
+	for _, unit := range units {
+		published = append(published, newPatrolUnitDTO(unit))
+	}
+	return published
+}
+
+func newIngestDTO(ingest domain.Ingest) ingestDTO {
+	return ingestDTO{
+		State:       string(ingest.Reported()),
+		LastEventAt: moment(ingest.LastEventAt),
+	}
+}
+
 func newOperationalPictureDTO(picture domain.OperationalPicture) operationalPictureDTO {
 	areas := make([]patrolAreaDTO, 0, len(picture.PatrolAreas))
 	for _, area := range picture.PatrolAreas {
@@ -113,26 +146,11 @@ func newOperationalPictureDTO(picture domain.OperationalPicture) operationalPict
 		})
 	}
 
-	units := make([]patrolUnitDTO, 0, len(picture.Units))
-	for _, unit := range picture.Units {
-		units = append(units, patrolUnitDTO{
-			ID:          unit.UnitID,
-			Callsign:    unit.Callsign,
-			DisplayName: unit.DisplayName,
-			Status:      string(unit.Status),
-			Position:    observedPosition(unit.Position),
-			Battery:     observedPercent(unit.Battery),
-			Link:        observedPercent(unit.Link),
-			Stream:      newStreamDTO(unit),
-		})
-	}
+	units := newPatrolUnitDTOs(picture.Units)
 
 	return operationalPictureDTO{
 		GeneratedAt: picture.GeneratedAt.UTC().Format(time.RFC3339),
-		Ingest: ingestDTO{
-			State:       string(picture.Ingest.Reported()),
-			LastEventAt: moment(picture.Ingest.LastEventAt),
-		},
+		Ingest:      newIngestDTO(picture.Ingest),
 		Site: siteDTO{
 			ID:     picture.Site.ID,
 			Name:   picture.Site.Name,
@@ -233,4 +251,44 @@ func newStreamDTO(unit domain.PatrolUnitView) streamDTO {
 	}
 	dto.SessionStartedAt = iso(unit.Stream.SessionStartedAt)
 	return dto
+}
+
+// liveMessageDTO mirrors contracts/schemas/operational-picture-live-message.schema.json.
+//
+// One shape per kind, so the fields a client must not guess at are simply
+// absent: a snapshot carries a picture, a units message carries units, an
+// ingest message carries the intake.
+type liveMessageDTO struct {
+	Kind     string `json:"kind"`
+	Revision int64  `json:"revision"`
+	SentAt   string `json:"sentAt"`
+
+	Picture *operationalPictureDTO `json:"picture,omitempty"`
+	Units   []patrolUnitDTO        `json:"units,omitempty"`
+	Ingest  *ingestDTO             `json:"ingest,omitempty"`
+}
+
+func newLiveMessageDTO(message domain.Message) liveMessageDTO {
+	published := liveMessageDTO{
+		Kind:     string(message.Kind),
+		Revision: message.Revision,
+		SentAt:   message.SentAt.UTC().Format(time.RFC3339),
+	}
+
+	switch message.Kind {
+	case domain.MessageSnapshot:
+		if message.Picture != nil {
+			picture := newOperationalPictureDTO(*message.Picture)
+			published.Picture = &picture
+		}
+	case domain.MessageUnits:
+		published.Units = newPatrolUnitDTOs(message.Units)
+	case domain.MessageIngest:
+		if message.Ingest != nil {
+			ingest := newIngestDTO(*message.Ingest)
+			published.Ingest = &ingest
+		}
+	}
+
+	return published
 }

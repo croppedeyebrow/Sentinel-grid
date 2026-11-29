@@ -1,10 +1,14 @@
 package httpx
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 )
@@ -42,6 +46,29 @@ func (r *recorder) Write(payload []byte) (int, error) {
 	r.bytes += written
 	return written, err
 }
+
+// Hijack hands the connection over for a protocol change.
+//
+// A wrapper that swallows this turns every upgrade into a 501: the live feed
+// is a WebSocket, and a socket cannot be opened through a response writer that
+// will not let go of the connection. The status is recorded as the switch it
+// is, because nothing else will write one.
+func (r *recorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hijacker, ok := r.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, fmt.Errorf("%w: %T", errNotHijackable, r.ResponseWriter)
+	}
+
+	connection, buffered, err := hijacker.Hijack()
+	if err == nil {
+		r.status = http.StatusSwitchingProtocols
+	}
+	return connection, buffered, err
+}
+
+// errNotHijackable reports a response writer that cannot be taken over, which
+// no upgrade can work around.
+var errNotHijackable = errors.New("response writer does not support hijacking")
 
 // WithRequestLog gives every request an id and logs one line per request:
 // method, path, status and duration. Handlers attach the same id to their own

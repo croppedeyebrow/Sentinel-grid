@@ -69,6 +69,27 @@ LEFT JOIN patrol_unit_snapshots snapshot ON snapshot.patrol_unit_id = unit.id
 WHERE unit.site_profile_id = $1
 ORDER BY unit.callsign`
 
+// changedUnitQuery reads the same columns for named units only.
+//
+// The live feed pushes units it has just re-read through this, rather than
+// building them from what the consumer held in memory: a pushed unit is then
+// the same unit a plain read would return, which is the agreement the phase
+// has to keep.
+const changedUnitQuery = `
+SELECT unit.id::text, unit.callsign, unit.display_name,
+       ST_Y(snapshot.position::geometry), ST_X(snapshot.position::geometry),
+       snapshot.battery_level, snapshot.link_quality,
+       snapshot.position_observed_at, snapshot.position_received_at,
+       snapshot.battery_observed_at, snapshot.battery_received_at,
+       snapshot.link_observed_at, snapshot.link_received_at,
+       snapshot.session_id, snapshot.session_started_at,
+       coalesce(snapshot.missing_frames, 0), coalesce(snapshot.rejected_frames, 0),
+       snapshot.last_received_at
+FROM patrol_units unit
+LEFT JOIN patrol_unit_snapshots snapshot ON snapshot.patrol_unit_id = unit.id
+WHERE unit.id = ANY($1::uuid[])
+ORDER BY unit.callsign`
+
 // LoadOperationalPicture reads the site, its map context and the latest unit
 // snapshots.
 func (r *PostgresReader) LoadOperationalPicture(ctx context.Context) (application.Projection, error) {
@@ -189,8 +210,32 @@ func (r *PostgresReader) loadRoutes(ctx context.Context, siteID string) ([]domai
 	return routes, nil
 }
 
+// LoadUnits reads the named units with the site they belong to, for pushing a
+// change without re-reading the whole picture.
+func (r *PostgresReader) LoadUnits(ctx context.Context, unitIDs []string) (application.Projection, error) {
+	if len(unitIDs) == 0 {
+		return application.Projection{}, nil
+	}
+
+	site, err := r.loadSite(ctx)
+	if err != nil {
+		return application.Projection{}, err
+	}
+
+	units, err := r.queryUnits(ctx, changedUnitQuery, unitIDs)
+	if err != nil {
+		return application.Projection{}, err
+	}
+
+	return application.Projection{Site: site, Units: units}, nil
+}
+
 func (r *PostgresReader) loadUnits(ctx context.Context, siteID string) ([]domain.PatrolUnitSnapshot, error) {
-	rows, err := r.pool.Query(ctx, unitQuery, siteID)
+	return r.queryUnits(ctx, unitQuery, siteID)
+}
+
+func (r *PostgresReader) queryUnits(ctx context.Context, query string, argument any) ([]domain.PatrolUnitSnapshot, error) {
+	rows, err := r.pool.Query(ctx, query, argument)
 	if err != nil {
 		return nil, fmt.Errorf("query patrol units: %w", err)
 	}

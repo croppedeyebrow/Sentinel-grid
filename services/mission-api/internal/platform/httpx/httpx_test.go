@@ -176,3 +176,36 @@ func TestCORSPreflightAnnouncesTheWriteMethodsAndIdempotencyKey(t *testing.T) {
 		t.Error("the preflight must allow the idempotency key the console sends")
 	}
 }
+
+func TestTheRequestLogLetsAConnectionBeTakenOver(t *testing.T) {
+	// The live feed is a WebSocket. A logging wrapper that does not pass
+	// hijacking through turns every upgrade into a 501, with the handler
+	// looking perfectly correct.
+	handler, captured := logged(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			t.Error("the logged response writer must support hijacking")
+			return
+		}
+		connection, _, err := hijacker.Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		_ = connection.Close()
+	}))
+
+	server := httptest.NewServer(handler)
+	defer server.Close()
+
+	response, err := http.Get(server.URL + "/api/v1/operational-picture/live")
+	if err == nil {
+		_ = response.Body.Close()
+	}
+
+	// The log line says what happened, because a hijacked connection writes no
+	// status of its own.
+	if captured.Len() > 0 && !strings.Contains(captured.String(), "101") {
+		t.Errorf("log = %s, want the protocol switch recorded", captured.String())
+	}
+}

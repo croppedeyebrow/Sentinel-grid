@@ -77,14 +77,47 @@ type Update struct {
 // ErrUnusableReceipt reports a receipt the consumer cannot act on at all.
 var ErrUnusableReceipt = errors.New("receipt cannot be applied")
 
+// Announce is told which unit a receipt actually changed.
+//
+// It exists because this is the only place that knows. A screen watching for
+// changes would otherwise have to poll the projection to discover what the
+// consumer already decided, which is the delay the live feed exists to remove.
+// It is called only when something was applied, never for a duplicate or a
+// measurement older than what is stored.
+type Announce func(ctx context.Context, unitID string)
+
 // Consumer applies receipts to the projection.
 type Consumer struct {
 	repository Repository
+	announce   Announce
 }
 
 // NewConsumer wires a consumer to its repository.
-func NewConsumer(repository Repository) *Consumer {
-	return &Consumer{repository: repository}
+func NewConsumer(repository Repository, options ...Option) *Consumer {
+	consumer := &Consumer{repository: repository}
+	for _, option := range options {
+		option(consumer)
+	}
+	return consumer
+}
+
+// Option customises a Consumer.
+type Option func(*Consumer)
+
+// WithAnnounce lets the consumer report what it changed. Without it the
+// consumer is silent, which is what the ingest path alone needs.
+func WithAnnounce(announce Announce) Option {
+	return func(c *Consumer) { c.announce = announce }
+}
+
+// changed reports one unit as changed, if anybody is listening. Announcing is
+// never allowed to fail an apply: the projection and the receipt are already
+// stored, and a screen that missed a push recovers on its next snapshot.
+func (c *Consumer) changed(ctx context.Context, unitID string, applied bool) {
+	if c.announce == nil || !applied || unitID == "" {
+		return
+	}
+	c.announce(ctx, unitID)
 }
 
 // Handle applies one receipt.
@@ -128,7 +161,13 @@ func (c *Consumer) Handle(ctx context.Context, receipt Receipt) error {
 			}
 			update.Snapshot = snapshot.NoteRejection(receipt.UnitID, receipt.ReceivedAt)
 		}
-		return c.repository.Apply(ctx, update)
+		if err := c.repository.Apply(ctx, update); err != nil {
+			return err
+		}
+		// A refusal changes the unit's rejected count and the moment something
+		// last arrived, both of which are on screen.
+		c.changed(ctx, receipt.UnitID, known)
+		return nil
 	}
 
 	if !known {
@@ -149,7 +188,11 @@ func (c *Consumer) Handle(ctx context.Context, receipt Receipt) error {
 	// the coverage evidence.
 	update.RecordObservation = len(result.Sensors) > 0
 
-	return c.repository.Apply(ctx, update)
+	if err := c.repository.Apply(ctx, update); err != nil {
+		return err
+	}
+	c.changed(ctx, receipt.UnitID, result.Applied)
+	return nil
 }
 
 // event converts a receipt into the domain event the projection applies.

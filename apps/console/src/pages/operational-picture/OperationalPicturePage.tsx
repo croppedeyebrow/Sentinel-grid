@@ -13,6 +13,8 @@ import {
   type UiObservation,
   type UiPatrolUnit,
 } from '../../entities/patrol-unit/uiModel'
+import type { Liveness } from '../../entities/live-feed/model'
+import { useLiveFeed } from '../../entities/live-feed/useLiveFeed'
 import { getOperationalPicture } from '../../shared/api/operationalPicture'
 import { FreshnessChip } from '../../shared/ui/FreshnessChip'
 import { StatusBadge } from '../../shared/ui/StatusBadge'
@@ -35,9 +37,19 @@ function Metric({ label, observation }: { label: string; observation: UiObservat
   )
 }
 
-function UnitCard({ unit }: { unit: UiPatrolUnit }) {
+const livenessLabel: Record<Liveness, string> = {
+  LIVE: '실시간',
+  POLLING: '폴링',
+  CONNECTING: '연결 중',
+}
+
+function UnitCard({ unit, changed }: { unit: UiPatrolUnit; changed: boolean }) {
   return (
-    <article className={`unit-card unit-card--${unit.tone}`} aria-label={unit.callsign}>
+    <article
+      className={`unit-card unit-card--${unit.tone}${changed ? ' unit-card--changed' : ''}`}
+      aria-label={unit.callsign}
+      data-changed={changed ? 'true' : undefined}
+    >
       <div className="unit-card__heading">
         <div>
           <p className="unit-card__callsign">{unit.callsign}</p>
@@ -71,9 +83,19 @@ function UnitCard({ unit }: { unit: UiPatrolUnit }) {
 }
 
 export function OperationalPicturePage() {
-  const query = useQuery({ queryKey: ['operational-picture'], queryFn: getOperationalPicture })
+  const feed = useLiveFeed()
+  const live = feed.liveness === 'LIVE' && feed.state.picture !== null
 
-  if (query.isPending) {
+  // Polling continues while the feed is not live, and stops while it is: two
+  // sources of the same picture would be two chances to disagree. The read
+  // endpoint stays the fallback, which is what makes the demotion possible.
+  const query = useQuery({
+    queryKey: ['operational-picture'],
+    queryFn: getOperationalPicture,
+    refetchInterval: live ? false : 10_000,
+  })
+
+  if (feed.state.picture === null && query.isPending) {
     return (
       <main className="state-panel" role="status">
         운영상황도를 불러오는 중입니다.
@@ -81,7 +103,7 @@ export function OperationalPicturePage() {
     )
   }
 
-  if (query.isError) {
+  if (feed.state.picture === null && query.isError) {
     return (
       <main className="state-panel state-panel--error" role="alert">
         <h1>Mission API에 연결할 수 없습니다.</h1>
@@ -93,7 +115,17 @@ export function OperationalPicturePage() {
     )
   }
 
-  const picture = query.data
+  // The live picture is preferred when the socket is carrying it; the polled
+  // one is what the screen falls back to.
+  const picture = live && feed.state.picture !== null ? feed.state.picture : query.data
+  if (picture === undefined) {
+    return (
+      <main className="state-panel" role="status">
+        운영상황도를 불러오는 중입니다.
+      </main>
+    )
+  }
+
   // Ages are measured against the moment the server judged every unit, so the
   // screen cannot disagree with the verdicts it is showing.
   const judgedAt = new Date(picture.generatedAt)
@@ -102,6 +134,7 @@ export function OperationalPicturePage() {
   const untrustedPositions = countUntrustedPositions(units)
   const silentStreams = countSilentStreams(units)
   const ingest = toUiIngest(picture.ingest, judgedAt)
+  const changed = new Set(live ? feed.recentlyChanged : [])
 
   return (
     <main className="shell">
@@ -115,6 +148,10 @@ export function OperationalPicturePage() {
           <p className="timestamp">
             Snapshot {judgedAt.toLocaleTimeString('ko-KR')}
             {query.isFetching ? <span className="timestamp__refreshing"> 갱신 중</span> : null}
+          </p>
+          <p className={`liveness liveness--${feed.liveness.toLowerCase()}`} data-testid="liveness">
+            {livenessLabel[feed.liveness]}
+            {feed.state.revision === null ? null : ` · rev ${feed.state.revision}`}
           </p>
           <p className="trust-note">
             위치 미신뢰 {untrustedPositions} / {units.length}
@@ -131,6 +168,12 @@ export function OperationalPicturePage() {
           </Link>
         </div>
       </header>
+
+      {feed.resynced ? (
+        <p className="resync-note" role="status">
+          놓친 메시지가 있어 전체 화면을 다시 받았습니다. 표시된 값은 현재 상태입니다.
+        </p>
+      ) : null}
 
       {ingest.warning === '' ? null : (
         <section className="ingest-banner" role="status" aria-label="수신 경로 경고">
@@ -168,7 +211,9 @@ export function OperationalPicturePage() {
               <p>{picture.site.name}에 배치된 순찰체가 등록되면 이 목록에 나타납니다.</p>
             </div>
           ) : (
-            units.map((unit) => <UnitCard key={unit.id} unit={unit} />)
+            units.map((unit) => (
+              <UnitCard key={unit.id} unit={unit} changed={changed.has(unit.id)} />
+            ))
           )}
         </aside>
       </section>

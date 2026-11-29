@@ -278,3 +278,70 @@ func TestHandleRecordsAGapAsIncompleteness(t *testing.T) {
 		t.Error("a frame past a gap still carries measurements worth keeping")
 	}
 }
+
+func TestHandleAnnouncesOnlyWhatItActuallyChanged(t *testing.T) {
+	// The announcement drives a live screen. Announcing a duplicate would
+	// shake that screen for an event the projection ignored.
+	repository := newFakeRepository()
+	announced := make([]string, 0, 2)
+	consumer := NewConsumer(repository, WithAnnounce(func(_ context.Context, unitID string) {
+		announced = append(announced, unitID)
+	}))
+
+	if err := consumer.Handle(context.Background(), accepted("event-1", 1, 0)); err != nil {
+		t.Fatalf("accepted frame: %v", err)
+	}
+	if len(announced) != 1 || announced[0] != "unit-1" {
+		t.Fatalf("announced = %v, want one change for unit-1", announced)
+	}
+
+	duplicate := accepted("event-2", 1, 0)
+	duplicate.Outcome = domain.ClassificationDuplicate
+	if err := consumer.Handle(context.Background(), duplicate); err != nil {
+		t.Fatalf("duplicate frame: %v", err)
+	}
+	if len(announced) != 1 {
+		t.Errorf("announced = %v, want nothing added for a duplicate", announced)
+	}
+}
+
+func TestHandleAnnouncesARefusalBecauseItIsVisible(t *testing.T) {
+	// A refusal moves the unit's rejected count and the moment something last
+	// arrived, and both are on screen.
+	repository := newFakeRepository()
+	announced := 0
+	consumer := NewConsumer(repository, WithAnnounce(func(_ context.Context, _ string) {
+		announced++
+	}))
+
+	refused := accepted("event-1", 1, 0)
+	refused.Rejected = true
+	refused.Rejection = &Rejection{Code: "VALUE_OUT_OF_RANGE", Detail: "battery is out of range: 150"}
+
+	if err := consumer.Handle(context.Background(), refused); err != nil {
+		t.Fatalf("refused frame: %v", err)
+	}
+	if announced != 1 {
+		t.Errorf("announced = %d, want 1", announced)
+	}
+}
+
+func TestHandleSaysNothingAboutAnUnknownUnit(t *testing.T) {
+	// The receipt is still stored, but there is no unit on screen to change.
+	repository := newFakeRepository()
+	repository.known = map[string]bool{}
+	announced := 0
+	consumer := NewConsumer(repository, WithAnnounce(func(_ context.Context, _ string) {
+		announced++
+	}))
+
+	if err := consumer.Handle(context.Background(), accepted("event-1", 1, 0)); err != nil {
+		t.Fatalf("unknown unit: %v", err)
+	}
+	if announced != 0 {
+		t.Errorf("announced = %d, want 0", announced)
+	}
+	if len(repository.applied) != 1 {
+		t.Error("the receipt must still be stored")
+	}
+}
