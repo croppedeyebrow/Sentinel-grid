@@ -5,6 +5,7 @@
 | Operational Picture (Day 01–02) | 완료 | [01_운영상황도_슬라이스](docs/개발_과정_14일/01_운영상황도_슬라이스_Day01-02.md) | [ADR 0002](docs/adr/0002-two-axis-unit-status.md) |
 | Patrol Mission (Day 03–04) | 완료 | [02_순찰임무_슬라이스](docs/개발_과정_14일/02_순찰임무_슬라이스_Day03-04.md) | [ADR 0003](docs/adr/0003-patrol-mission-lifecycle-and-coverage.md) |
 | Telemetry Reliability (Day 05–06) | 완료 | [03_텔레메트리신뢰성_슬라이스](docs/개발_과정_14일/03_텔레메트리신뢰성_슬라이스_Day05-06.md), [시나리오](docs/scenarios/telemetry-reliability.md) | [ADR 0004](docs/adr/0004-telemetry-ingest-and-per-sensor-freshness.md), [ADR 0005](docs/adr/0005-live-operator-view.md) |
+| Command & Control (Day 07–08) | 진행 중 — 시나리오 정의 | [04_명령통제_슬라이스](docs/개발_과정_14일/04_명령통제_슬라이스_Day07-08.md), [시나리오](docs/scenarios/command-control.md) | 슬라이스와 함께 기록 |
 
 텔레메트리 슬라이스는 두 단계로 나뉩니다. **1단계**는 프레임을 받아 판정하고 투영까지
 반영하는 경로(Rust 게이트웨이 → Redis Streams → Go 소비자 → PostgreSQL),
