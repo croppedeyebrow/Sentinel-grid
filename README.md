@@ -321,6 +321,21 @@ DB 제약은 가짜 저장소로 증명할 수 없기 때문입니다. 데이터
 서로 다른 시계이고, 지연된 프레임은 일찍 측정되어 늦게 도착하기 때문입니다.
 판정은 측정 시각끼리 비교합니다.
 
+실시간 전달은 완료 게이트를 도구로 측정합니다 — 밀어 올린 화면과 평범한 읽기가
+어긋나면 어느 쪽도 믿을 수 없기 때문입니다. 소켓을 열어두고 시나리오를 흘린 뒤
+`GET /operational-picture`와 대조합니다.
+
+```powershell
+node tools\live-gate.mjs 20     # 20초간 수신하고 읽기와 비교
+# 다른 창에서
+cd python\patrol-simulator; uv run patrol-simulator scenarios\unreliable-link.yaml --token local-telemetry-token
+```
+
+판정은 판정한 시각에 매여 있고 밀기와 읽기는 서로 다른 순간에 판정되므로, 게이트는
+**사실**(무엇을 언제 측정했고 언제 도착했으며 스트림이 어떻게 움직였는지)을 비교하고
+판정 차이는 따로 보고합니다. 측정 결과는
+[시나리오 문서의 2단계 검증 결과](docs/scenarios/telemetry-reliability.md#verification-results--phase-2)에 있습니다.
+
 수집 경로의 의존성 중단은 Redis를 세워 두고 확인합니다. 두 서비스는 서로 다르게
 반응해야 합니다 — 게이트웨이는 발행할 수 없으면 받지 않고, Mission API는 읽기를
 계속하면서 수집이 끊겼다는 사실을 화면에 싣습니다.

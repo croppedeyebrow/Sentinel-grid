@@ -434,3 +434,89 @@ itself. The live connection does not become a place to keep UI decisions.
 | Fallback and recovery | Console tests with a failing socket, then a working one |
 | Push and read agree | End to end: run a scenario with the socket open, then compare the screen's model with a fresh read — the completion gate |
 | Reconnect latency | Measured on the live stack: frame received to screen updated |
+
+## Verification results — phase 2
+
+Step 7, measured against the running stack with a console-shaped client
+connected: PostgreSQL, Redis and the gateway in containers, the Mission API and
+its consumer on the host, frames from the simulator.
+
+```powershell
+docker compose up -d --wait
+cd services\mission-api; go run ./cmd/api
+node tools\live-gate.mjs 20          # opens the feed, then compares it with a read
+cd python\patrol-simulator; uv run patrol-simulator scenarios\unreliable-link.yaml --token local-telemetry-token
+```
+
+### The completion gate
+
+**The pushed picture never disagreed with a plain read.** The gate applies what
+the feed sends with the client's own rules, then reads
+`GET /api/v1/operational-picture` and compares every unit.
+
+| Run | Messages | Result |
+|---|---|---|
+| `unreliable-link` (32 frames, every fault) | 1 snapshot + 30 deltas, 0 gaps, 0 resyncs | facts match for all six units; verdicts identical |
+| `partial-sensors` (40 frames, position dropout) | 1 snapshot + 40 deltas, 0 gaps | facts match; the pushed SG-01 carries `position STALE` beside `battery FRESH`, condition `UNKNOWN`, stream `STREAMING` |
+
+The verdicts are judged at the moment they are made, and the push and the read
+are made at different instants, so the gate compares the **facts** — what was
+measured, when it was measured, when it arrived, and what the stream did — and
+reports verdict differences separately. In both runs they agreed anyway.
+
+The delta count is itself evidence. `unreliable-link` produced 20 accepted, 6
+gapped and 2 late frames (28 applies), 2 refusals attributable to a unit, 1
+duplicate and 1 refusal with no unit: **30 pushes**, which is exactly what
+arrived. Nothing was pushed for the duplicate or for the frame that could not
+be attributed.
+
+### Failure outcomes
+
+| Fault injected | Result | Evidence |
+|---|---|---|
+| Socket refused at page load | Console polls from the start and says `폴링`; no error state | Console test |
+| Socket dropped mid-session | Falls back to polling, badge changes, the read endpoint keeps the screen working | Console test; measured during a service restart |
+| Service restarted | Every client reconnected on its own and received a fresh snapshot | Measured: two clients closed with 1006, reconnected, and the service logged two reopened feeds — a line it writes only after the snapshot went out |
+| Revision gap on the wire | Client asks for a whole picture, does not apply the gapped message, and says it reloaded | Console test; endpoint test for the answer (a snapshot at the next revision) |
+| Slow client | Dropped with `TOO_SLOW` rather than trimmed; other clients unaffected | Hub tests; endpoint test confirms the reason reaches the client |
+| Ingest breaks while connected | `INGEST NOT_RECEIVING` arrived about two seconds after the stream was stopped, and `RECEIVING` after it came back — with **no unit messages at all**, because nothing changed | Measured |
+| Duplicate or stale event applied | No message | Measured: the same frame sent twice produced one push and then none (`ACCEPTED` → 1 message, `DUPLICATE` → 0) |
+| Many clients connected | Three clients each got their own snapshot at revision 1 and the same 12 deltas, with no revision gaps | Measured |
+| Redis unavailable | Deltas stop because nothing is being applied, the intake push says why, and the socket stays open | Measured |
+
+### Success criteria
+
+| Criterion | Result |
+|---|---|
+| A reconnect is visible without a reload, within a second | **Measured: 24–40 ms** from the gateway answering a frame to the change reaching the client (median 27 ms) |
+| A sensor going stale appears as that sensor going stale | Measured: a pushed unit carried `position STALE` with `battery FRESH`, 15 minutes apart in one message |
+| The pushed picture agrees with a plain read | The gate above, on two scenarios |
+| Killing the socket leaves a working screen that says it is not live | Console tests; measured during the restart |
+| A client that misses messages reloads rather than guessing | Console test; endpoint test |
+| Nothing is pushed for an event that changed nothing | Measured, and corroborated by the delta count matching the receipt outcomes |
+
+### What verification found
+
+One defect, found by connecting rather than by testing: **every socket upgrade
+was refused with 501.** The request-logging middleware wrapped the response
+writer and swallowed the connection hand-over, so the handler was correct,
+compiled and unreachable. It is fixed and guarded by a test; the same class of
+fault had already cost this slice a 404 on the resume handshake in phase 1,
+which is why the endpoint is now tested through the middleware it runs behind.
+
+### Limitations carried out of phase 2
+
+- **The slow-client drop is not measured live.** The policy is covered by unit
+  tests and the close reason is checked over a real socket, but a client that
+  holds the connection open while refusing to read it was not built.
+- **Revisions are per connection, not per picture.** They answer "did I miss
+  something", so two clients cannot compare notes, and a client cannot ask for
+  "everything since revision 7" — only for a whole picture.
+- **One instance.** With a second Mission API, each would fan out only what it
+  applied; a client would need both. The consumer group is ready for that, the
+  feed is not.
+- **No authority.** The socket is reachable from the console's origins and no
+  further: who may watch is Day 12 (SEC-01), as it is for the read endpoints.
+- **The console reconnects with a backoff of up to 15 seconds.** A console that
+  was dropped for being too slow comes back to a whole picture, but it polls
+  in the meantime, so a reconnect can be a poll interval late on screen.
