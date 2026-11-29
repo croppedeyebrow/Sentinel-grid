@@ -52,6 +52,9 @@ Rules the messages obey, and which both sides' tests assert:
   rule lives in the browser. A unit nobody mentioned keeps its reading and goes
   on ageing against the policy.
 
+Why the feed is shaped this way is recorded in
+[ADR 0005](../docs/adr/0005-live-operator-view.md).
+
 The unit and `ingest` shapes are **referenced** from the read contract rather
 than restated: a pushed unit is the same unit. Both resources are registered
 when the message schema is compiled, so changing the read shape fails the live

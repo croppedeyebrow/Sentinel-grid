@@ -4,16 +4,21 @@
 | --- | --- | --- | --- |
 | Operational Picture (Day 01–02) | 완료 | [01_운영상황도_슬라이스](docs/개발_과정_14일/01_운영상황도_슬라이스_Day01-02.md) | [ADR 0002](docs/adr/0002-two-axis-unit-status.md) |
 | Patrol Mission (Day 03–04) | 완료 | [02_순찰임무_슬라이스](docs/개발_과정_14일/02_순찰임무_슬라이스_Day03-04.md) | [ADR 0003](docs/adr/0003-patrol-mission-lifecycle-and-coverage.md) |
-| Telemetry Reliability (Day 05–06) | 1단계(수집·투영) 완료 | [03_텔레메트리신뢰성_슬라이스](docs/개발_과정_14일/03_텔레메트리신뢰성_슬라이스_Day05-06.md), [시나리오](docs/scenarios/telemetry-reliability.md) | [ADR 0004](docs/adr/0004-telemetry-ingest-and-per-sensor-freshness.md) |
+| Telemetry Reliability (Day 05–06) | 완료 | [03_텔레메트리신뢰성_슬라이스](docs/개발_과정_14일/03_텔레메트리신뢰성_슬라이스_Day05-06.md), [시나리오](docs/scenarios/telemetry-reliability.md) | [ADR 0004](docs/adr/0004-telemetry-ingest-and-per-sensor-freshness.md), [ADR 0005](docs/adr/0005-live-operator-view.md) |
 
 텔레메트리 슬라이스는 두 단계로 나뉩니다. **1단계**는 프레임을 받아 판정하고 투영까지
-반영하는 경로(Rust 게이트웨이 → Redis Streams → Go 소비자 → PostgreSQL)이며 지금
-동작합니다. **2단계**는 그 변화를 콘솔로 실시간 전달하는 경로(WebSocket)로, 아직
-없습니다. 현재 콘솔은 10초 폴링으로 같은 투영을 읽습니다.
+반영하는 경로(Rust 게이트웨이 → Redis Streams → Go 소비자 → PostgreSQL),
+**2단계**는 그 변화를 콘솔로 실시간 전달하는 경로(WebSocket)입니다. 적용 즉시
+밀어 올리고(측정값 24–40ms), 소켓이 없으면 10초 폴링으로 강등하면서 그 사실을
+화면에 표시합니다 — 조용히 멈춘 화면은 조용한 편대와 똑같이 보이기 때문입니다.
 
-1단계가 약속한 실패 상황과 성공 기준은 실제 스택에서 하나씩 측정했고, 결과와 그
-과정에서 드러난 결함은 [시나리오 문서의 검증 결과](docs/scenarios/telemetry-reliability.md#verification-results--phase-1)에,
-결정 근거와 제한사항은 [ADR 0004](docs/adr/0004-telemetry-ingest-and-per-sensor-freshness.md)에 있습니다.
+두 단계가 약속한 실패 상황과 성공 기준은 실제 스택에서 하나씩 측정했습니다 —
+[1단계 검증 결과](docs/scenarios/telemetry-reliability.md#verification-results--phase-1),
+[2단계 검증 결과](docs/scenarios/telemetry-reliability.md#verification-results--phase-2).
+결정 근거와 제한사항은 [ADR 0004](docs/adr/0004-telemetry-ingest-and-per-sensor-freshness.md)(수집·투영)와
+[ADR 0005](docs/adr/0005-live-operator-view.md)(실시간 전달)에 있습니다. 측정에서
+드러난 결함도 거기에 함께 적혀 있습니다 — 단위 시험으로는 보이지 않던 것들이고,
+그래서 지금은 엔드포인트를 프로덕션과 같은 미들웨어 뒤에서 시험합니다.
 
 개발 방식은 [docs/00_도메인_수직슬라이스_개발_가이드.md](docs/00_도메인_수직슬라이스_개발_가이드.md),
 초기 환경 기준은 [docs/01_초기_개발환경_세팅.md](docs/01_초기_개발환경_세팅.md)입니다.

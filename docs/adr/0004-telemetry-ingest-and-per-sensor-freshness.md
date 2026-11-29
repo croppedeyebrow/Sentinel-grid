@@ -3,7 +3,8 @@
 ## Status
 
 Accepted — Day 05–06, Telemetry Reliability slice, phase 1 (ingest and
-projection). Phase 2, the live operator view, is not covered here.
+projection). Phase 2, the live operator view, is
+[ADR 0005](0005-live-operator-view.md).
 
 ## Context
 
@@ -216,8 +217,9 @@ questions need. The series worth deriving:
 
 ## Next improvements
 
-1. Phase 2: WebSocket snapshot plus delta, so a reconnect or a gap reaches the
-   operator when it happens rather than at the next poll.
+1. Phase 2 did this: a WebSocket snapshot plus deltas, pushed as the consumer
+   applies them, so a reconnect or a gap reaches the operator when it happens
+   rather than at the next poll ([ADR 0005](0005-live-operator-view.md)).
 2. Day 07–08 brings the bounded queue and the priority rule between commands
    and telemetry, which is what makes shedding — and `OVERLOADED` — real.
 3. Day 11 replay reads the receipt log rather than the projection, which is why
