@@ -1,152 +1,199 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CommandControlPage } from '../pages/command-control/CommandControlPage'
+import { readExample } from './publishedContract'
 
 /**
- * What an operator can read on the Command & Control screen. The mock platform
- * panel is used the way a reliability engineer would: to make the awkward
- * states happen on purpose.
+ * The Command & Control screen against the real service's shapes.
+ *
+ * The mock platform panel is gone, so the awkward states are produced the way
+ * the service produces them: by answering a request with the published
+ * picture, or with the published refusal.
  */
 
+const picture = readExample('command-control') as Record<string, unknown>
+
+type Reply = { status: number; body: unknown }
+
+function replies(...queue: Reply[]) {
+  const answers = [...queue]
+  return vi.fn().mockImplementation(() => {
+    const next = answers.length > 1 ? answers.shift() : answers[0]
+    const reply = next ?? { status: 200, body: picture }
+    return Promise.resolve({
+      ok: reply.status < 400,
+      status: reply.status,
+      json: async () => reply.body,
+    })
+  })
+}
+
 function renderPage() {
-  return render(
-    <MemoryRouter>
-      <CommandControlPage />
-    </MemoryRouter>,
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{children}</MemoryRouter>
+    </QueryClientProvider>
   )
+  return render(<CommandControlPage />, { wrapper })
 }
 
-function click(name: string | RegExp) {
-  fireEvent.click(screen.getByRole('button', { name }))
-}
-
-function takeControlOf(callsign: string) {
-  click(callsign)
-  click('통제권 잡기')
-}
+beforeEach(() => {
+  window.localStorage.setItem('sentinel.control-session', 'cs-7f3a1c92')
+  vi.stubGlobal('fetch', replies({ status: 200, body: picture }))
+  vi.stubGlobal('crypto', { ...globalThis.crypto, randomUUID: () => 'idem-test' })
+})
 
 describe('Command & Control screen', () => {
-  it('cannot order a unit before taking control', () => {
+  it('shows what the platform says about control, not what it infers', async () => {
     renderPage()
-    click('SG-01')
 
+    // The example has one unit held by this session and one held by another.
+    expect(await screen.findByRole('button', { name: 'SG-01' })).toBeInTheDocument()
+    expect(screen.getByTestId('control-state')).toHaveTextContent('내 통제권')
+    expect(screen.getByTestId('control-state')).toHaveTextContent('남음')
+
+    fireEvent.click(screen.getByRole('button', { name: 'SG-06' }))
+    expect(screen.getByTestId('control-state')).toHaveTextContent('다른 세션')
+    // The holder is a key, because the platform cannot say who is at a console.
+    expect(screen.getByTestId('control-state')).toHaveTextContent('cs-21b40de5')
+  })
+
+  it('offers exactly the orders the platform published', async () => {
+    renderPage()
+    await screen.findByRole('button', { name: 'SG-01' })
+
+    // SG-01 allows HOLD and RETURN in the example; RESUME is not on offer.
+    expect(screen.getByRole('button', { name: '정지' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '복귀' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '재개' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'SG-02' }))
+    // SG-02 is holding, so resume is what makes sense there.
+    expect(screen.getByRole('button', { name: '재개' })).toBeEnabled()
     expect(screen.getByRole('button', { name: '정지' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: '복귀' })).toBeDisabled()
   })
 
-  it('says who holds a unit and until when', () => {
-    // SG-06 is held by another session in the mock, which is the first thing
-    // an operator meets.
+  it('offers nothing for a unit another session holds', async () => {
     renderPage()
-    click('SG-06')
-    click('통제권 잡기')
+    await screen.findByText('SG-06')
+    fireEvent.click(screen.getByRole('button', { name: 'SG-06' }))
 
-    const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent('CONTROL_HELD')
-    expect(alert).toHaveTextContent('session-other')
+    for (const kind of ['정지', '재개', '복귀']) {
+      expect(screen.getByRole('button', { name: kind })).toBeDisabled()
+    }
   })
 
-  it('shows an order through request, dispatch and acknowledgement', () => {
+  it('keeps the lifecycle and the effect apart', async () => {
     renderPage()
-    takeControlOf('SG-01')
-    click('정지')
+    await screen.findByRole('button', { name: 'SG-01' })
 
-    const card = screen.getByLabelText('정지 명령')
-    expect(within(card).getByTestId('order-status')).toHaveTextContent('요청됨')
-    expect(within(card).getByTestId('order-effect')).toHaveTextContent('판정 대기')
-
-    fireEvent.click(within(card).getByRole('button', { name: '승인' }))
-    expect(within(screen.getByLabelText('정지 명령')).getByTestId('order-status')).toHaveTextContent(
-      '승인됨',
-    )
-
-    click('영수증에 실어 전송')
-    expect(within(screen.getByLabelText('정지 명령')).getByTestId('order-status')).toHaveTextContent(
-      '전송됨',
-    )
-
-    click('기체 수락')
-    expect(within(screen.getByLabelText('정지 명령')).getByTestId('order-status')).toHaveTextContent(
-      '수락됨',
-    )
+    // The example's SG-01 order was acknowledged and then ignored.
+    const card = screen.getAllByLabelText('정지 명령')[0]
+    expect(within(card).getByTestId('order-status')).toHaveTextContent('수락됨')
+    expect(within(card).getByTestId('order-effect')).toHaveTextContent('효과 없음')
+    expect(card).toHaveTextContent('수락했지만 위치가 계속 움직입니다')
   })
 
-  it('counts a repeated dispatch as one order sent twice', () => {
+  it('says an order that ended without evidence is neither success nor failure', async () => {
     renderPage()
-    takeControlOf('SG-01')
-    click('정지')
-    click('승인')
-    click('영수증에 실어 전송')
-    click('영수증에 실어 전송')
+    await screen.findByText('SG-04')
+    fireEvent.click(screen.getByRole('button', { name: 'SG-04' }))
 
-    expect(screen.getAllByLabelText('정지 명령')).toHaveLength(1)
-    expect(screen.getByLabelText('정지 명령')).toHaveTextContent('2회')
-  })
-
-  it('refuses a second order while one is in flight, and explains why', () => {
-    renderPage()
-    takeControlOf('SG-01')
-    click('정지')
-
-    expect(screen.getByRole('button', { name: '복귀' })).toBeDisabled()
-    expect(screen.getByText(/어느 명령을 따르는지 알 수/)).toBeInTheDocument()
-  })
-
-  it('confirms a hold once the unit is observed to have stopped', () => {
-    renderPage()
-    takeControlOf('SG-01')
-    click('정지')
-    click('승인')
-    click('영수증에 실어 전송')
-    click('기체 수락')
-    click('정지한 것으로 관측')
-    click(/초 경과/)
-
-    const card = screen.getByLabelText('정지 명령')
-    expect(within(card).getByTestId('order-effect')).toHaveTextContent('효과 확인')
-    expect(card).toHaveTextContent('관측된 위치가 멈췄습니다')
-  })
-
-  it('keeps a silent unit unknown and says it is neither success nor failure', () => {
-    renderPage()
-    takeControlOf('SG-01')
-    click('정지')
-    click('승인')
-    click('영수증에 실어 전송')
-    click('기체 수락')
-    click('완료 보고')
-    click('수신 끊김으로 관측')
-    click(/초 경과/)
-
-    const card = screen.getByLabelText('정지 명령')
+    const card = screen.getByLabelText('복귀 명령')
     expect(within(card).getByTestId('order-status')).toHaveTextContent('완료 보고')
     expect(within(card).getByTestId('order-effect')).toHaveTextContent('확인 불가')
     expect(card).toHaveTextContent('프레임이 도착하지 않습니다')
     expect(card).toHaveTextContent('성공도 실패도 아닙니다')
   })
 
-  it('offers no cancel once the unit has the order', () => {
+  it('shows one order sent twice as two dispatches', async () => {
     renderPage()
-    takeControlOf('SG-01')
-    click('정지')
-    click('승인')
+    await screen.findByText('SG-02')
+    fireEvent.click(screen.getByRole('button', { name: 'SG-02' }))
 
-    const card = screen.getByLabelText('정지 명령')
-    expect(within(card).getByRole('button', { name: '취소' })).toBeInTheDocument()
-
-    click('영수증에 실어 전송')
-    click('기체 수락')
-
-    const sent = screen.getByLabelText('정지 명령')
-    expect(within(sent).queryByRole('button', { name: '취소' })).not.toBeInTheDocument()
-    expect(sent).toHaveTextContent('철회는 새 명령으로만')
+    expect(screen.getAllByLabelText('복귀 명령')).toHaveLength(1)
+    expect(screen.getByLabelText('복귀 명령')).toHaveTextContent('2회')
   })
 
-  it('shows the lease running out', () => {
+  it('warns before ordering a unit whose effect could not be judged', async () => {
     renderPage()
-    takeControlOf('SG-01')
+    await screen.findByText('SG-04')
+    fireEvent.click(screen.getByRole('button', { name: 'SG-04' }))
 
-    expect(screen.getByText(/통제권 보유/)).toHaveTextContent('남음')
+    expect(screen.getByText(/효과를 확인하지 못할 수 있습니다/)).toBeInTheDocument()
+  })
+
+  it('sends the order the operator chose, with a session and an idempotency key', async () => {
+    const fetchMock = replies({ status: 200, body: picture })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderPage()
+    await screen.findByRole('button', { name: 'SG-01' })
+    fireEvent.click(screen.getByRole('button', { name: '정지' }))
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/commands'))
+      expect(call).toBeDefined()
+      const [, init] = call as [string, RequestInit]
+      expect(JSON.parse(String(init.body))).toEqual({
+        unitId: '30000000-0000-0000-0000-000000000001',
+        kind: 'HOLD',
+      })
+      const headers = init.headers as Record<string, string>
+      expect(headers['X-Control-Session']).toBe('cs-7f3a1c92')
+      expect(headers['Idempotency-Key']).toBe('idem-test')
+    })
+  })
+
+  it('reads a refusal back to the operator with the facts behind it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      replies(
+        { status: 200, body: picture },
+        { status: 409, body: readExample('command-control-refusal') },
+      ),
+    )
+
+    renderPage()
+    await screen.findByText('SG-06')
+    fireEvent.click(screen.getByRole('button', { name: 'SG-06' }))
+    fireEvent.click(screen.getByRole('button', { name: '통제권 잡기' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('다른 세션이 통제권을 쥐고 있습니다')
+    // The holder and the expiry are what let an operator decide what to do.
+    expect(alert).toHaveTextContent('cs-21b40de5')
+  })
+
+  it('starts a session when the platform does not recognise the remembered one', async () => {
+    // A console reloading after its session lapsed must not show controls that
+    // cannot work.
+    const withoutSession = { ...picture, session: null }
+    const fetchMock = replies(
+      { status: 200, body: withoutSession },
+      { status: 201, body: { key: 'cs-fresh', expiresAt: '2026-12-01T09:30:00Z' } },
+      { status: 200, body: picture },
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderPage()
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([url]) => String(url).endsWith('/control-sessions')),
+      ).toBe(true)
+    })
+  })
+
+  it('shows an error state when the service cannot be reached', async () => {
+    vi.stubGlobal('fetch', replies({ status: 503, body: { code: 'PROJECTION_UNAVAILABLE', error: 'down' } }))
+
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Mission API에 연결할 수 없습니다.')
   })
 })

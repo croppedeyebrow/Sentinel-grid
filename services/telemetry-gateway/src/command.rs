@@ -157,7 +157,7 @@ impl CommandSource {
             .query(
                 "SELECT id::text, kind, valid_until
                  FROM patrol_commands
-                 WHERE patrol_unit_id = $1::uuid
+                 WHERE patrol_unit_id = $1::text::uuid
                    AND status IN ('APPROVED', 'DISPATCHED')
                    AND valid_until > $2::timestamptz
                  ORDER BY requested_at DESC

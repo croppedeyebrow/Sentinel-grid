@@ -149,6 +149,28 @@ export function refusalMessage(
 ): string {
   const base = code === 'UNKNOWN' ? '요청이 거부됐습니다.' : refusalText[code]
 
+  // Command & Control refusals. A code says what went wrong; the facts say
+  // what to do about it — wait until 14:32, or look at the order already out.
+  if (code === 'CONTROL_HELD' && details?.heldBy !== undefined) {
+    const until =
+      details.until === undefined
+        ? ''
+        : ` ${new Date(details.until).toLocaleTimeString('ko-KR')}까지`
+    return `다른 세션이 통제권을 쥐고 있습니다 (${details.heldBy}${until}).`
+  }
+  if (
+    (code === 'ORDER_IN_FLIGHT' || code === 'ORDER_ENDED' || code === 'ORDER_NOT_CANCELLABLE') &&
+    details?.commandStatus !== undefined
+  ) {
+    return `${refusalText[code]} (현재 ${details.commandStatus})`
+  }
+  if (code === 'NOT_ORDERABLE' && details?.allowedOrders?.length) {
+    return `지금 보낼 수 있는 명령은 ${details.allowedOrders.join(', ')}입니다.`
+  }
+  if (code === 'STALE_VERSION' && details?.currentVersion !== undefined) {
+    return `${refusalText[code]} (현재 버전 ${details.currentVersion})`
+  }
+
   if (code === 'ASSIGNMENT_CONFLICT' && details?.callsigns?.length) {
     return `${details.callsigns.join(', ')}가 겹치는 시간대에 이미 배정돼 있습니다.`
   }

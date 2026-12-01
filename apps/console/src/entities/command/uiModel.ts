@@ -1,20 +1,21 @@
 import type {
+  CommandControlDto,
+  CommandDto,
+  CommandStatus,
+  Control,
+  ControlledUnit,
+  Effect,
   EvidenceGap,
-  Lease,
-  Order,
-  OrderEffect,
   OrderKind,
-  OrderStatus,
-  Refusal,
-} from '../../pages/command-control/controlWorkspace'
+} from './model'
 
 /**
  * How command state is read on screen.
  *
  * The two axes stay labelled separately all the way to the operator: the
- * lifecycle says what we were told, the effect says what we can see. No
- * component re-derives either, and nothing collapses them into one word like
- * "성공".
+ * lifecycle says what we instructed and what the unit told us, the effect says
+ * what the platform can observe. Nothing here collapses them into one word
+ * like "성공", and no component re-derives either — both arrive judged.
  */
 
 export const orderKindLabel: Record<OrderKind, string> = {
@@ -29,7 +30,7 @@ export const orderKindInstruction: Record<OrderKind, string> = {
   RETURN: '기지로 복귀',
 }
 
-export const orderStatusLabel: Record<OrderStatus, string> = {
+export const orderStatusLabel: Record<CommandStatus, string> = {
   REQUESTED: '요청됨',
   APPROVED: '승인됨',
   DISPATCHED: '전송됨',
@@ -40,7 +41,7 @@ export const orderStatusLabel: Record<OrderStatus, string> = {
   CANCELLED: '취소됨',
 }
 
-export const orderEffectLabel: Record<OrderEffect, string> = {
+export const orderEffectLabel: Record<Effect, string> = {
   PENDING: '판정 대기',
   CONFIRMED: '효과 확인',
   NOT_OBSERVED: '효과 없음',
@@ -56,7 +57,7 @@ export const evidenceGapLabel: Record<EvidenceGap, string> = {
 
 export type Tone = 'normal' | 'warning' | 'critical' | 'unknown' | 'neutral'
 
-export const statusTone: Record<OrderStatus, Tone> = {
+export const statusTone: Record<CommandStatus, Tone> = {
   REQUESTED: 'neutral',
   APPROVED: 'neutral',
   DISPATCHED: 'neutral',
@@ -67,85 +68,96 @@ export const statusTone: Record<OrderStatus, Tone> = {
   CANCELLED: 'neutral',
 }
 
-export const effectTone: Record<OrderEffect, Tone> = {
+export const effectTone: Record<Effect, Tone> = {
   PENDING: 'neutral',
   CONFIRMED: 'normal',
   NOT_OBSERVED: 'critical',
   UNKNOWN: 'unknown',
 }
 
+export const controlStateLabel: Record<Control['state'], string> = {
+  FREE: '통제권 없음',
+  HELD_BY_YOU: '내 통제권',
+  HELD_BY_OTHER: '다른 세션',
+}
+
 /**
  * The sentence an operator reads about an order's effect.
  *
- * It never says an order failed on evidence the platform does not have: a
+ * It never claims an order failed on evidence the platform does not have: a
  * silent unit produces "확인 불가" with the reason, which is a different fact
  * from "효과 없음".
  */
-export function explainEffect(order: Order): string {
-  if (order.effect === 'CONFIRMED') {
-    return order.kind === 'HOLD'
+export function explainEffect(command: CommandDto): string {
+  if (command.effect === 'CONFIRMED') {
+    return command.kind === 'HOLD'
       ? '관측된 위치가 멈췄습니다.'
       : '관측된 위치가 지시대로 움직입니다.'
   }
-  if (order.effect === 'NOT_OBSERVED') {
-    return order.kind === 'HOLD'
+  if (command.effect === 'NOT_OBSERVED') {
+    return command.kind === 'HOLD'
       ? '수락했지만 위치가 계속 움직입니다.'
       : '수락했지만 지시한 변화가 관측되지 않습니다.'
   }
-  if (order.evidenceGaps.length === 0) {
+  if (command.evidenceGaps.length === 0) {
     return '아직 판정할 근거가 없습니다.'
   }
-  return order.evidenceGaps.map((gap) => evidenceGapLabel[gap]).join(' · ')
+  return command.evidenceGaps.map((gap) => evidenceGapLabel[gap]).join(' · ')
 }
 
 /** Whether the order has ended, whatever its effect turned out to be. */
-export function ended(order: Order): boolean {
-  return ['COMPLETED', 'FAILED', 'EXPIRED', 'CANCELLED'].includes(order.status)
+export function ended(command: CommandDto): boolean {
+  return ['COMPLETED', 'FAILED', 'EXPIRED', 'CANCELLED'].includes(command.status)
 }
 
 /**
- * The one line that must not be lost: an order can end while its effect stays
+ * The line that must not be lost: an order can end while its effect stays
  * unknown, and that is neither a success nor a failure.
  */
-export function endedWithoutEvidence(order: Order): boolean {
-  return ended(order) && order.effect === 'UNKNOWN'
+export function endedWithoutEvidence(command: CommandDto): boolean {
+  return ended(command) && command.effect === 'UNKNOWN'
 }
 
-export function refusalMessage(refusal: Refusal): string {
-  switch (refusal.code) {
-    case 'CONTROL_HELD':
-      return `다른 세션이 통제권을 쥐고 있습니다 (${refusal.details.heldBy ?? '알 수 없음'}, ${
-        refusal.details.until === undefined ? '만료 시각 미상' : formatTime(refusal.details.until)
-      }까지).`
-    case 'CONTROL_NOT_HELD':
-      return '이 순찰체의 통제권을 쥐고 있지 않습니다.'
-    case 'LEASE_EXPIRED':
-      return '통제권이 만료됐습니다. 다시 잡아야 명령할 수 있습니다.'
-    case 'ORDER_IN_FLIGHT':
-      return '아직 끝나지 않은 명령이 있습니다. 어느 명령을 따르는지 알 수 없게 되므로 한 번에 하나만 보냅니다.'
-    case 'ORDER_NOT_CANCELLABLE':
-      return '이미 기체가 받은 명령은 취소가 아니라 새 명령으로 바꿔야 합니다.'
-    case 'ORDER_ENDED':
-      return '이 명령은 이미 끝났습니다. 화면이 낡았으니 다시 읽고 판단하세요.'
-    case 'NOT_ORDERABLE':
-      return '지금 이 순찰체에 보낼 수 있는 명령이 아닙니다.'
-    case 'STALE_VERSION':
-      return '다른 변경이 먼저 반영됐습니다. 화면을 새로 읽고 다시 시도하세요.'
-    default:
-      return '요청이 거부됐습니다.'
-  }
+/** What would stop an order's effect from being judged, before ordering. */
+export function explainUnitEvidence(unit: ControlledUnit): string {
+  if (unit.evidenceGaps.length === 0) return '관측 근거가 충분합니다.'
+  return `${unit.evidenceGaps.map((gap) => evidenceGapLabel[gap]).join(' · ')} — 지금 명령하면 효과를 확인하지 못할 수 있습니다.`
 }
 
-export function formatTime(moment: string): string {
-  return new Date(moment).toLocaleTimeString('ko-KR')
-}
-
-/** The countdown an operator watches, as a short label. */
-export function leaseCountdown(lease: Lease, now: string): string {
-  const seconds = Math.round(
-    (new Date(lease.expiresAt).getTime() - new Date(now).getTime()) / 1000,
-  )
+/**
+ * The countdown an operator watches.
+ *
+ * It uses the seconds the platform published rather than subtracting the
+ * browser's clock from an expiry: a console on a skewed clock would otherwise
+ * show control lapsing at the wrong moment.
+ */
+export function controlCountdown(control: Control): string {
+  if (control.state === 'FREE') return '통제권 없음'
+  const seconds = control.remainingSeconds
   if (seconds <= 0) return '만료됨'
   if (seconds < 60) return `${seconds}초 남음`
   return `${Math.floor(seconds / 60)}분 ${seconds % 60}초 남음`
+}
+
+export function formatTime(moment: string | null): string {
+  if (moment === null) return '—'
+  return new Date(moment).toLocaleTimeString('ko-KR')
+}
+
+/** The orders this unit would accept, as the platform decided. */
+export function orderableKinds(unit: ControlledUnit): readonly OrderKind[] {
+  return unit.allowedOrders
+}
+
+/** The unit's current instruction, if the platform is carrying one. */
+export function orderInFlight(
+  picture: CommandControlDto,
+  unitId: string,
+): CommandDto | undefined {
+  return picture.commands.find((command) => command.unitId === unitId && !ended(command))
+}
+
+/** Orders for one unit, newest first as the platform published them. */
+export function ordersFor(picture: CommandControlDto, unitId: string): readonly CommandDto[] {
+  return picture.commands.filter((command) => command.unitId === unitId)
 }
