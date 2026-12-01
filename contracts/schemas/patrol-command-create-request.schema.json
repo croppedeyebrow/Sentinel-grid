@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentinel-grid.local/schemas/patrol-command-create-request.schema.json",
+  "title": "Patrol command create request",
+  "description": "Ordering one unit to do one thing. Requires an Idempotency-Key header: a retried request returns the order created the first time rather than a second order, which is what keeps a lost answer from becoming two instructions. Requires X-Control-Session: the lease is re-checked here and at every later write.",
+  "type": "object",
+  "required": [
+    "unitId",
+    "kind"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "unitId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "$ref": "https://sentinel-grid.local/schemas/command-control.schema.json#/$defs/orderKind"
+    },
+    "validForSeconds": {
+      "description": "How long the order is worth carrying out. Omitted means the platform's default. It is bounded because an order with no deadline would be executed by a unit that reconnects hours later.",
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 600
+    }
+  }
+}

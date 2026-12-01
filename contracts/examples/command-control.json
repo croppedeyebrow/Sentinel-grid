@@ -1,0 +1,182 @@
+{
+  "generatedAt": "2026-12-01T09:00:00Z",
+  "session": {
+    "key": "cs-7f3a1c92",
+    "expiresAt": "2026-12-01T09:30:00Z"
+  },
+  "observationWindowSeconds": 20,
+  "units": [
+    {
+      "unitId": "30000000-0000-0000-0000-000000000001",
+      "callsign": "SG-01",
+      "control": {
+        "state": "HELD_BY_YOU",
+        "holder": "cs-7f3a1c92",
+        "expiresAt": "2026-12-01T09:01:30Z",
+        "remainingSeconds": 90
+      },
+      "allowedOrders": [
+        "HOLD",
+        "RETURN"
+      ],
+      "evidenceGaps": []
+    },
+    {
+      "unitId": "30000000-0000-0000-0000-000000000002",
+      "callsign": "SG-02",
+      "control": {
+        "state": "HELD_BY_YOU",
+        "holder": "cs-7f3a1c92",
+        "expiresAt": "2026-12-01T09:01:00Z",
+        "remainingSeconds": 60
+      },
+      "allowedOrders": [
+        "RESUME",
+        "RETURN"
+      ],
+      "evidenceGaps": [
+        "INCOMPLETE_STREAM"
+      ]
+    },
+    {
+      "unitId": "30000000-0000-0000-0000-000000000003",
+      "callsign": "SG-03",
+      "control": {
+        "state": "FREE",
+        "holder": null,
+        "expiresAt": null,
+        "remainingSeconds": 0
+      },
+      "allowedOrders": [],
+      "evidenceGaps": [
+        "STALE_POSITION"
+      ]
+    },
+    {
+      "unitId": "30000000-0000-0000-0000-000000000004",
+      "callsign": "SG-04",
+      "control": {
+        "state": "FREE",
+        "holder": null,
+        "expiresAt": null,
+        "remainingSeconds": 0
+      },
+      "allowedOrders": [],
+      "evidenceGaps": [
+        "SILENT",
+        "STALE_POSITION"
+      ]
+    },
+    {
+      "unitId": "30000000-0000-0000-0000-000000000006",
+      "callsign": "SG-06",
+      "control": {
+        "state": "HELD_BY_OTHER",
+        "holder": "cs-21b40de5",
+        "expiresAt": "2026-12-01T09:01:45Z",
+        "remainingSeconds": 105
+      },
+      "allowedOrders": [],
+      "evidenceGaps": []
+    }
+  ],
+  "commands": [
+    {
+      "id": "c-5",
+      "unitId": "30000000-0000-0000-0000-000000000002",
+      "callsign": "SG-02",
+      "kind": "HOLD",
+      "status": "COMPLETED",
+      "effect": "CONFIRMED",
+      "evidenceGaps": [],
+      "version": 5,
+      "cancellable": false,
+      "dispatches": 1,
+      "requestedAt": "2026-12-01T08:58:10Z",
+      "validUntil": "2026-12-01T08:59:10Z",
+      "approvedAt": "2026-12-01T08:58:12Z",
+      "dispatchedAt": "2026-12-01T08:58:15Z",
+      "acknowledgedAt": "2026-12-01T08:58:17Z",
+      "endedAt": "2026-12-01T08:58:40Z"
+    },
+    {
+      "id": "c-4",
+      "unitId": "30000000-0000-0000-0000-000000000004",
+      "callsign": "SG-04",
+      "kind": "RETURN",
+      "status": "COMPLETED",
+      "effect": "UNKNOWN",
+      "evidenceGaps": [
+        "SILENT",
+        "STALE_POSITION"
+      ],
+      "version": 5,
+      "cancellable": false,
+      "dispatches": 2,
+      "requestedAt": "2026-12-01T08:50:00Z",
+      "validUntil": "2026-12-01T08:51:00Z",
+      "approvedAt": "2026-12-01T08:50:02Z",
+      "dispatchedAt": "2026-12-01T08:50:05Z",
+      "acknowledgedAt": "2026-12-01T08:50:20Z",
+      "endedAt": "2026-12-01T08:52:00Z"
+    },
+    {
+      "id": "c-3",
+      "unitId": "30000000-0000-0000-0000-000000000001",
+      "callsign": "SG-01",
+      "kind": "HOLD",
+      "status": "ACKNOWLEDGED",
+      "effect": "NOT_OBSERVED",
+      "evidenceGaps": [],
+      "version": 4,
+      "cancellable": false,
+      "dispatches": 1,
+      "requestedAt": "2026-12-01T08:59:00Z",
+      "validUntil": "2026-12-01T09:00:00Z",
+      "approvedAt": "2026-12-01T08:59:01Z",
+      "dispatchedAt": "2026-12-01T08:59:03Z",
+      "acknowledgedAt": "2026-12-01T08:59:06Z",
+      "endedAt": null
+    },
+    {
+      "id": "c-2",
+      "unitId": "30000000-0000-0000-0000-000000000002",
+      "callsign": "SG-02",
+      "kind": "RETURN",
+      "status": "DISPATCHED",
+      "effect": "PENDING",
+      "evidenceGaps": [
+        "TOO_EARLY"
+      ],
+      "version": 4,
+      "cancellable": false,
+      "dispatches": 2,
+      "requestedAt": "2026-12-01T08:59:40Z",
+      "validUntil": "2026-12-01T09:00:40Z",
+      "approvedAt": "2026-12-01T08:59:41Z",
+      "dispatchedAt": "2026-12-01T08:59:45Z",
+      "acknowledgedAt": null,
+      "endedAt": null
+    },
+    {
+      "id": "c-1",
+      "unitId": "30000000-0000-0000-0000-000000000001",
+      "callsign": "SG-01",
+      "kind": "RETURN",
+      "status": "REQUESTED",
+      "effect": "PENDING",
+      "evidenceGaps": [
+        "TOO_EARLY"
+      ],
+      "version": 1,
+      "cancellable": true,
+      "dispatches": 0,
+      "requestedAt": "2026-12-01T08:59:55Z",
+      "validUntil": "2026-12-01T09:00:55Z",
+      "approvedAt": null,
+      "dispatchedAt": null,
+      "acknowledgedAt": null,
+      "endedAt": null
+    }
+  ]
+}

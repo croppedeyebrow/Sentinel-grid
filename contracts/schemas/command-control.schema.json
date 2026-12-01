@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentinel-grid.local/schemas/command-control.schema.json",
+  "title": "Command & Control picture",
+  "description": "Everything the command screen reads in one response: the caller's control session, every unit's control state with the orders it would accept, and the orders themselves with what the platform can see of their effect. One read backs the screen, as the Operational Picture does, so a console never assembles a view from several answers that could disagree.",
+  "type": "object",
+  "required": ["generatedAt", "session", "observationWindowSeconds", "units", "commands"],
+  "additionalProperties": false,
+  "properties": {
+    "generatedAt": {
+      "description": "The moment the platform judged all of this. Countdowns and ages are measured against it, never against the browser's clock — a console on a skewed clock would otherwise show a lease expiring at the wrong time.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "session": {
+      "description": "The control session the caller presented, or null when it presented none. The platform issues these; a caller cannot name itself.",
+      "oneOf": [{ "$ref": "#/$defs/session" }, { "type": "null" }]
+    },
+    "observationWindowSeconds": {
+      "description": "How long a unit must be observed after acknowledging before an effect can be judged. Published because the console tells the operator what it is waiting for.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "units": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/controlledUnit" }
+    },
+    "commands": {
+      "description": "Orders, newest first.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/command" }
+    }
+  },
+  "$defs": {
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "expiresAt"],
+      "properties": {
+        "key": {
+          "description": "Presented on every write as the X-Control-Session header. It identifies a console session, not a person: there is no authority model until Day 12, so what it prevents is two consoles ordering one unit at once, not a malicious takeover.",
+          "type": "string",
+          "minLength": 1
+        },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "controlState": {
+      "description": "FREE: nobody holds the unit. HELD_BY_YOU: this session does. HELD_BY_OTHER: another session does, and the holder and expiry say until when.",
+      "type": "string",
+      "enum": ["FREE", "HELD_BY_YOU", "HELD_BY_OTHER"]
+    },
+    "control": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "holder", "expiresAt", "remainingSeconds"],
+      "properties": {
+        "state": { "$ref": "#/$defs/controlState" },
+        "holder": {
+          "description": "The session holding the unit, null when it is free. It is a key, not a name — the platform cannot say who is at the console.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "expiresAt": {
+          "description": "When the lease lapses. A lapsed lease is nobody's: it is not released or transferred, so anyone may then take the unit.",
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "remainingSeconds": {
+          "description": "Seconds of control left, measured against generatedAt. Zero when the unit is free.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "orderKind": {
+      "description": "HOLD: stop where you are and wait. RESUME: continue the patrol. RETURN: come back to base.",
+      "type": "string",
+      "enum": ["HOLD", "RESUME", "RETURN"]
+    },
+    "commandStatus": {
+      "description": "What was instructed and what the unit said. It is not a verdict about the world — that is the effect.",
+      "type": "string",
+      "enum": [
+        "REQUESTED",
+        "APPROVED",
+        "DISPATCHED",
+        "ACKNOWLEDGED",
+        "COMPLETED",
+        "FAILED",
+        "EXPIRED",
+        "CANCELLED"
+      ]
+    },
+    "effect": {
+      "description": "What the platform can observe. PENDING: not judged yet. CONFIRMED: trustworthy observations show the instructed change. NOT_OBSERVED: trustworthy observations show it did not happen. UNKNOWN: the deciding evidence cannot be trusted. NOT_OBSERVED requires evidence, so a unit that goes silent after acknowledging is UNKNOWN and never a failure.",
+      "type": "string",
+      "enum": ["PENDING", "CONFIRMED", "NOT_OBSERVED", "UNKNOWN"]
+    },
+    "evidenceGap": {
+      "description": "Why the evidence will not carry a verdict. Published with the verdict because UNKNOWN alone is unactionable: an operator told the position is stale knows what to wait for.",
+      "type": "string",
+      "enum": ["SILENT", "STALE_POSITION", "INCOMPLETE_STREAM", "TOO_EARLY"]
+    },
+    "controlledUnit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unitId", "callsign", "control", "allowedOrders", "evidenceGaps"],
+      "properties": {
+        "unitId": { "type": "string", "minLength": 1 },
+        "callsign": { "type": "string", "minLength": 1 },
+        "control": { "$ref": "#/$defs/control" },
+        "allowedOrders": {
+          "description": "The orders this unit would accept right now, which the platform decides rather than letting a console derive it: whether RESUME means anything depends on what the platform believes the unit is doing. Empty while the caller holds no lease or an order is already in flight.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/orderKind" },
+          "uniqueItems": true
+        },
+        "evidenceGaps": {
+          "description": "What would stop an order's effect from being judged for this unit, so an operator can see before ordering that the answer may be UNKNOWN.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidenceGap" },
+          "uniqueItems": true
+        }
+      }
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "unitId",
+        "callsign",
+        "kind",
+        "status",
+        "effect",
+        "evidenceGaps",
+        "version",
+        "cancellable",
+        "dispatches",
+        "requestedAt",
+        "validUntil",
+        "approvedAt",
+        "dispatchedAt",
+        "acknowledgedAt",
+        "endedAt"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "unitId": { "type": "string", "minLength": 1 },
+        "callsign": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/orderKind" },
+        "status": { "$ref": "#/$defs/commandStatus" },
+        "effect": { "$ref": "#/$defs/effect" },
+        "evidenceGaps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidenceGap" },
+          "uniqueItems": true
+        },
+        "version": {
+          "description": "The revision a write must carry. A write built on an older one is refused with STALE_VERSION.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "cancellable": {
+          "description": "Whether the order can still be withdrawn. Published rather than inferred from the status: once the unit has the order, withdrawing it is a new order and not an erasure, and a console reading a status late must not offer a cancel that cannot happen.",
+          "type": "boolean"
+        },
+        "dispatches": {
+          "description": "How many times the order was attached to a receipt. Dispatch is at-least-once, so a repeat after a lost acknowledgement reads as one order sent twice rather than as two orders.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "validUntil": {
+          "description": "When the order stops being worth doing. Shorter than a lease and expiring separately: how long an instruction is worth carrying out has nothing to do with how long an operator keeps control. An order that reaches a unit later is discarded by it.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "approvedAt": { "type": ["string", "null"], "format": "date-time" },
+        "dispatchedAt": {
+          "description": "When it first went out; later attempts are counted in dispatches, not here.",
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "acknowledgedAt": { "type": ["string", "null"], "format": "date-time" },
+        "endedAt": { "type": ["string", "null"], "format": "date-time" }
+      }
+    }
+  }
+}

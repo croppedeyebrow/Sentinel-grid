@@ -131,6 +131,18 @@ export const errorCodeSchema = z.enum([
   'NOT_DRAFT',
   'NOT_PROVISIONED',
   'PROJECTION_UNAVAILABLE',
+  // Command & Control. The whole platform refuses through one vocabulary, so
+  // this list is the published one — a code the service can emit and the
+  // console does not know would reach an operator as a blank failure.
+  'CONTROL_HELD',
+  'CONTROL_NOT_HELD',
+  'LEASE_EXPIRED',
+  'ORDER_IN_FLIGHT',
+  'ORDER_NOT_CANCELLABLE',
+  'ORDER_ENDED',
+  'NOT_ORDERABLE',
+  'UNKNOWN_ORDER',
+  'COMMAND_NOT_FOUND',
 ])
 
 export const apiErrorSchema = z.object({
@@ -144,6 +156,15 @@ export const apiErrorSchema = z.object({
       currentVersion: z.number().int().min(0).optional(),
       status: missionStatusSchema.optional(),
       transition: missionTransitionSchema.optional(),
+      // Command & Control facts. The platform refuses through one shape, so
+      // these live beside the mission's rather than in a second error type.
+      unitId: z.string().min(1).optional(),
+      heldBy: z.string().min(1).optional(),
+      until: z.string().datetime({ offset: true }).optional(),
+      commandId: z.string().min(1).optional(),
+      commandStatus: z.string().min(1).optional(),
+      kind: z.string().min(1).optional(),
+      allowedOrders: z.array(z.string().min(1)).optional(),
     })
     .optional(),
 })

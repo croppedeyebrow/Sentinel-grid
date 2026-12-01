@@ -4,10 +4,15 @@
   "title": "API error",
   "description": "Every refusal carries a machine-readable code and the facts the operator needs to act on it. Refusals are part of this slice's contract, not an afterthought: the console shows the reason rather than a generic failure.",
   "type": "object",
-  "required": ["code", "error"],
+  "required": [
+    "code",
+    "error"
+  ],
   "additionalProperties": false,
   "properties": {
-    "code": { "$ref": "#/$defs/errorCode" },
+    "code": {
+      "$ref": "#/$defs/errorCode"
+    },
     "error": {
       "type": "string",
       "minLength": 1,
@@ -20,7 +25,10 @@
       "properties": {
         "callsigns": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 },
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
           "description": "Units already committed to an overlapping window (ASSIGNMENT_CONFLICT)."
         },
         "checkpointName": {
@@ -28,10 +36,68 @@
           "minLength": 1,
           "description": "Checkpoint that lies outside the patrol area (CHECKPOINT_OUTSIDE_AREA)."
         },
-        "expectedVersion": { "type": "integer", "minimum": 0 },
-        "currentVersion": { "type": "integer", "minimum": 0 },
-        "status": { "enum": ["DRAFT", "READY", "ACTIVE", "COMPLETED", "ABORTED"] },
-        "transition": { "enum": ["approve", "start", "complete", "abort"] }
+        "expectedVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "currentVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "enum": [
+            "DRAFT",
+            "READY",
+            "ACTIVE",
+            "COMPLETED",
+            "ABORTED"
+          ]
+        },
+        "transition": {
+          "enum": [
+            "approve",
+            "start",
+            "complete",
+            "abort"
+          ]
+        },
+        "heldBy": {
+          "description": "The session holding the unit (CONTROL_HELD). Published with 'until' because \"someone else has it\" is unactionable on its own: an operator can wait for the expiry or ask for a release, and either choice needs the facts.",
+          "type": "string",
+          "minLength": 1
+        },
+        "until": {
+          "description": "When that lease lapses (CONTROL_HELD).",
+          "type": "string",
+          "format": "date-time"
+        },
+        "unitId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commandId": {
+          "description": "The order that is already in flight (ORDER_IN_FLIGHT), or the one the write was aimed at.",
+          "type": "string",
+          "minLength": 1
+        },
+        "commandStatus": {
+          "description": "The state that refused the write (ORDER_ENDED, ORDER_NOT_CANCELLABLE, ORDER_IN_FLIGHT). The screen may have been showing something else, which is the fact worth telling the operator. The vocabulary is published in command-control.schema.json; it is a plain string here so that every refusal in the platform can keep validating against this file alone.",
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "description": "The order that cannot be given now (NOT_ORDERABLE, UNKNOWN_ORDER).",
+          "type": "string",
+          "minLength": 1
+        },
+        "allowedOrders": {
+          "description": "What could be ordered instead (NOT_ORDERABLE). Vocabulary: command-control.schema.json.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       }
     }
   },
@@ -54,7 +120,16 @@
         "UNKNOWN_ABORT_REASON",
         "NOT_DRAFT",
         "NOT_PROVISIONED",
-        "PROJECTION_UNAVAILABLE"
+        "PROJECTION_UNAVAILABLE",
+        "CONTROL_HELD",
+        "CONTROL_NOT_HELD",
+        "LEASE_EXPIRED",
+        "ORDER_IN_FLIGHT",
+        "ORDER_NOT_CANCELLABLE",
+        "ORDER_ENDED",
+        "NOT_ORDERABLE",
+        "UNKNOWN_ORDER",
+        "COMMAND_NOT_FOUND"
       ]
     }
   }

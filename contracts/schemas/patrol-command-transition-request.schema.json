@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentinel-grid.local/schemas/patrol-command-transition-request.schema.json",
+  "title": "Patrol command transition request",
+  "description": "Approving or cancelling an order. Carries the revision the caller read, so a write built on a screen that has since moved is refused rather than applied to a different order than the operator saw.",
+  "type": "object",
+  "required": [
+    "version"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

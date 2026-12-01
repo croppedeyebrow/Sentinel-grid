@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentinel-grid.local/schemas/control-session.schema.json",
+  "title": "Control session",
+  "description": "What POST /api/v1/control-sessions answers. The platform issues the key; a caller cannot name itself. The console presents it on every write as the X-Control-Session header, the way creation presents an Idempotency-Key — out of the payload, because it is who is asking rather than what is being asked.",
+  "type": "object",
+  "required": [
+    "key",
+    "expiresAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expiresAt": {
+      "description": "Sessions lapse on their own, so a console left open does not hold control for ever.",
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

@@ -88,6 +88,21 @@ func Compile(name string, also ...string) (*jsonschema.Schema, error) {
 	return schema, nil
 }
 
+// SchemaDocument reads a published schema as plain data.
+//
+// It exists so a test can compare the vocabulary a schema publishes with the
+// vocabulary the domain can produce. A code the domain emits but the contract
+// omits is a refusal no client can handle; one the contract publishes but
+// nothing emits is a promise — this project has shipped both, and comparing
+// the two lists beats keeping them in step by eye.
+func SchemaDocument(name string) (any, error) {
+	directory, err := Dir()
+	if err != nil {
+		return nil, err
+	}
+	return load(filepath.Join(directory, "schemas", name+".schema.json"))
+}
+
 // Example reads a published example payload by name.
 func Example(name string) (any, error) {
 	directory, err := Dir()

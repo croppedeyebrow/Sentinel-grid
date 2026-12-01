@@ -1,0 +1,9 @@
+{
+  "code": "CONTROL_HELD",
+  "error": "another session holds control of this unit",
+  "details": {
+    "unitId": "30000000-0000-0000-0000-000000000006",
+    "heldBy": "cs-21b40de5",
+    "until": "2026-12-01T09:01:45Z"
+  }
+}

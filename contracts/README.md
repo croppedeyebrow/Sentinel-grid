@@ -139,6 +139,68 @@ measurement order, because a delayed frame is measured early and received late:
 comparing the two clocks would let the network decide which session a unit is
 on, and a frame of a session that already ended would wind the stream back.
 
+### Command & Control (Day 07–08)
+
+Writes that move a machine. Every one of them re-checks three things — the
+control lease, its expiry, and the revision the caller read — because a lease
+held when an order was requested may be nobody's by the time it is approved
+(`10_도메인모델_요구사항.md` CMD-01).
+
+| Method | Path | Request | Success | Notes |
+| --- | --- | --- | --- | --- |
+| POST | `/api/v1/control-sessions` | — | 201 [control-session](schemas/control-session.schema.json) | The platform issues the key; a caller cannot name itself |
+| GET | `/api/v1/command-control` | — | 200 [command-control](schemas/command-control.schema.json) | One read backs the whole screen |
+| POST | `/api/v1/units/{unitId}/control` | — | 200 picture | Takes or extends control |
+| DELETE | `/api/v1/units/{unitId}/control` | — | 200 picture | Gives it back |
+| POST | `/api/v1/commands` | [create request](schemas/patrol-command-create-request.schema.json) | 201 picture | `Idempotency-Key` required |
+| POST | `/api/v1/commands/{id}/approve` | [transition request](schemas/patrol-command-transition-request.schema.json) | 200 picture | Pins what was ordered |
+| POST | `/api/v1/commands/{id}/cancel` | transition request | 200 picture | Only before the unit has it |
+
+Every write carries **`X-Control-Session`**, the key the platform issued. It is
+a header rather than a field for the same reason `Idempotency-Key` is: it says
+who is asking, not what is being asked. It identifies a console session and not
+a person — there is no authority model until Day 12, so what it prevents is two
+consoles ordering one unit at once, not a malicious takeover.
+
+**Two axes, as everywhere else in this platform.** `status` is what we
+instructed and what the unit told us; `effect` is what the platform can
+observe. They are never merged:
+
+| Axis | Values |
+| --- | --- |
+| `status` | `REQUESTED` `APPROVED` `DISPATCHED` `ACKNOWLEDGED` `COMPLETED` `FAILED` `EXPIRED` `CANCELLED` |
+| `effect` | `PENDING` `CONFIRMED` `NOT_OBSERVED` `UNKNOWN` |
+
+`NOT_OBSERVED` requires evidence. A unit that goes silent after acknowledging
+an order is `UNKNOWN`, never a failure, and an order can read `COMPLETED` with
+`UNKNOWN` beside it: the unit said it did it and the platform cannot confirm it.
+`evidenceGaps` travels with every verdict, because `UNKNOWN` on its own leaves
+an operator nothing to fix.
+
+What the response publishes rather than letting a client derive it:
+
+- **`allowedOrders`** per unit. Whether `RESUME` means anything depends on what
+  the platform believes the unit is doing; a console deciding that would be a
+  second opinion, exactly as with a mission's `allowedTransitions`.
+- **`cancellable`** per order. Once the unit has the order, withdrawing it is a
+  new order and not an erasure, and a console reading a status late must not
+  offer a cancel that cannot happen.
+- **`generatedAt`**, which every countdown is measured against. A console on a
+  skewed clock would otherwise show a lease expiring at the wrong moment.
+- **`observationWindowSeconds`**, so the screen can say what it is waiting for
+  before a verdict is possible.
+- **`dispatches`**, because dispatch is at-least-once: a repeat after a lost
+  acknowledgement must read as one order sent twice, not as two orders.
+
+An order's `validUntil` is shorter than a lease and expires separately: how
+long an instruction is worth carrying out has nothing to do with how long an
+operator keeps control. An order that reaches a unit after it is discarded by
+the unit, which `도메인_지식/02_무인기_비행_통신_안전.md` requires of a
+reconnecting unit.
+
+Why the slice is shaped this way is recorded in
+[the scenario](../docs/scenarios/command-control.md).
+
 ## Rules every mutation follows
 
 **Optimistic locking.** Each transition body carries `version`, the revision
@@ -176,6 +238,27 @@ which checkpoint lies outside the area, which version was expected.
 | `NOT_DRAFT` | 409 | The plan is frozen and can no longer be edited |
 | `NOT_PROVISIONED` | 503 | No Site Profile is configured yet |
 | `PROJECTION_UNAVAILABLE` | 503 | The projection store cannot be reached |
+
+## Command & Control codes
+
+Control and orders refuse with facts an operator can act on, not prose.
+
+| Code | HTTP | Meaning | Details |
+| --- | --- | --- | --- |
+| `CONTROL_HELD` | 409 | Another session holds the unit | `heldBy`, `until` |
+| `CONTROL_NOT_HELD` | 409 | The caller holds nothing to act with | `unitId` |
+| `LEASE_EXPIRED` | 409 | The lease lapsed before the write | `unitId` |
+| `ORDER_IN_FLIGHT` | 409 | The unit already has an unfinished order | `commandId`, `commandStatus` |
+| `ORDER_NOT_CANCELLABLE` | 409 | The unit already has the order | `commandId`, `commandStatus` |
+| `ORDER_ENDED` | 409 | The order has finished; the screen is stale | `commandId`, `commandStatus` |
+| `NOT_ORDERABLE` | 422 | Not an order this unit can take now | `kind`, `allowedOrders` |
+| `UNKNOWN_ORDER` | 422 | Not an order the platform knows | `kind` |
+| `COMMAND_NOT_FOUND` | 404 | No order with that id |
+
+A lapsed lease is **nobody's**: it is not released, transferred or renewable,
+which is how a unit whose holder walked away becomes available again without a
+takeover nobody could be held accountable for. Renewal therefore refuses an
+expired lease rather than extending control the operator had already lost.
 
 ## Telemetry gateway codes
 
