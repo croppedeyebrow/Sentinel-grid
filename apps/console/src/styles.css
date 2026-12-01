@@ -249,3 +249,47 @@ h1, h2, p { margin-top: 0; }
 .unit-card--changed { border-color: #6dc7ff; box-shadow: 0 0 0 1px #6dc7ff inset; }
 
 .resync-note { margin: 0 0 12px; padding: 10px 16px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted); font-size: 0.82rem; }
+
+/* Command & Control. The two axes stay visually separate: a lifecycle chip and
+   an effect chip, never one merged verdict. */
+.refusal { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-bottom: 16px; padding: 14px 18px; border: 1px solid var(--tone-warning); border-left-width: 4px; border-radius: 12px; background: rgba(255, 191, 75, 0.08); }
+.refusal strong { color: var(--tone-warning); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.refusal span { color: #edf7ff; font-size: 0.86rem; }
+
+.unit-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: inherit; text-align: left; cursor: pointer; }
+.unit-row--selected { border-color: #6dc7ff; }
+.unit-row__callsign { font-weight: 800; }
+.unit-row__control { font-size: 0.74rem; font-weight: 700; }
+.unit-row__control--mine { color: var(--tone-normal); }
+.unit-row__control--other { color: var(--tone-warning); }
+.unit-row__control--free { color: var(--muted); }
+.unit-row__evidence { grid-column: 1 / -1; color: var(--muted); font-size: 0.74rem; }
+
+.control-panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 18px 22px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.control-panel__head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.control-panel__head h2 { margin: 0; }
+.control-lease { margin: 0; color: var(--muted); font-size: 0.8rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.control-actions, .control-orders, .mock-platform__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.control-orders button { font-weight: 700; }
+.control-note, .order-card__note { margin: 0; color: var(--muted); font-size: 0.8rem; }
+
+.mock-platform { padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; background: var(--surface-sunken); }
+.mock-platform__label { margin: 0 0 8px; color: var(--muted); font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+
+.order-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.order-empty { color: var(--muted); font-size: 0.86rem; }
+.order-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-sunken); }
+.order-card__head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.order-card__effect { margin: 0; font-size: 0.88rem; }
+.order-card__warning { margin: 0; color: var(--tone-unknown); font-size: 0.82rem; }
+.order-card__facts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; }
+.order-card__facts div { display: flex; gap: 6px; }
+.order-card__facts dt { color: var(--muted); font-size: 0.76rem; }
+.order-card__facts dd { margin: 0; font-size: 0.76rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.chip { padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
+.chip--normal { color: var(--tone-normal); }
+.chip--warning { color: var(--tone-warning); }
+.chip--critical { color: var(--tone-critical); }
+.chip--unknown { color: var(--tone-unknown); }
+.chip--neutral { color: var(--muted); }

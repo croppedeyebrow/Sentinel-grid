@@ -166,6 +166,9 @@ export function OperationalPicturePage() {
           <Link className="nav-link" to="/missions">
             순찰 임무로 이동
           </Link>
+          <Link className="nav-link" to="/control">
+            명령통제로 이동
+          </Link>
         </div>
       </header>
 

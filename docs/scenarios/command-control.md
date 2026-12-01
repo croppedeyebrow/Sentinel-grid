@@ -219,6 +219,61 @@ cannot confirm it.
 - Replay of command history (Day 11), though the receipt log keeps what
   arrived.
 
+## Screen draft (step 2)
+
+Built on mock data at `/control`, before the API exists, so the states an
+operator has to read are discovered rather than guessed at. The platform's side
+— dispatch, acknowledgement, the unit's report, time passing, what the unit is
+observed doing — is a panel marked **Mock**, because the states worth designing
+for cannot be seen otherwise: nobody can review "what a lost acknowledgement
+looks like" without being able to lose one.
+
+| Region | Shows | Why |
+|---|---|---|
+| Unit list | Control state per unit — none, mine, another session — and whether its observations can be trusted | An operator picks a unit by whether they *can* order it, and by whether an order's effect would be judgeable at all |
+| Control panel | The lease and its countdown, with take / renew / release | A lease that expires silently mid-order is the failure an operator must see coming |
+| Order buttons | Only the orders that make sense now, disabled with the reason otherwise | Offering `RESUME` to a unit that was never held would be a button that can only fail |
+| Order card | Lifecycle chip **and** effect chip, never merged | The two axes are the point of the slice; one word like "성공" would erase the distinction |
+| Order card | Why an effect cannot be judged — silent, stale position, incomplete stream, too early | A verdict without its reason leaves the operator nothing to fix |
+| Order card | Dispatch count, request time, deadline, acknowledgement time | A repeat after a lost acknowledgement must read as one order sent twice, not as two orders |
+| Refusal banner | The refusal code and the facts behind it | `CONTROL_HELD` without a holder and an expiry leaves the operator nothing to do |
+
+### What the screen discovered
+
+Writing it found seven things the API will have to carry, and one it must not:
+
+1. **The orders that are currently sensible must come from the server.**
+   Whether `RESUME` means anything depends on what the platform believes the
+   unit is doing, and a console deriving that for itself would be a second
+   opinion. This is the `allowedTransitions` lesson from ADR 0003 again, so the
+   response carries the orders a unit will accept.
+2. **The evidence gaps must travel with the effect verdict.** `UNKNOWN` on its
+   own is unactionable; `UNKNOWN` because the unit is silent, or because its
+   position is stale, tells the operator where to look.
+3. **A refusal must carry the holder and the expiry.** The screen can only say
+   "wait 90 seconds or ask them to release it" if the refusal says until when.
+4. **The lease countdown needs the server's clock.** The console must measure
+   the countdown against the moment the server answered, not against the
+   browser's clock, exactly as unit ages are measured against `generatedAt`.
+5. **Whether an order can still be withdrawn is the server's judgement.** The
+   console must not infer "cancellable" from a status it may be reading late;
+   it is published, like the transitions a mission allows.
+6. **An order's deadline is shorter than a lease, and they expire separately.**
+   How long an instruction is worth carrying out has nothing to do with how
+   long an operator keeps control, and the mock made that obvious the moment
+   both were two minutes: nothing could distinguish "lease lapsed" from "order
+   expired".
+7. **Approving an order that has already ended needs a refusal of its own.** The
+   screen may still show it as pending while its moment passed, and a button
+   that quietly does nothing is worse than one that says the screen is stale.
+
+And the one thing the screen must **not** have: a way to take control away from
+a live lease. Forced takeover is a real operational need — an operator can walk
+away mid-order — but there is nobody to attribute it to until Day 12, so a
+takeover button would record an action without an actor. Expiry is the only
+path to another session's unit in this phase, which is recorded as a
+limitation.
+
 ## Verification plan
 
 | What | Where |

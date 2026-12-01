@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { CommandControlPage } from '../pages/command-control/CommandControlPage'
 import { OperationalPicturePage } from '../pages/operational-picture/OperationalPicturePage'
 import { PatrolMissionPage } from '../pages/patrol-mission/PatrolMissionPage'
 
@@ -16,6 +17,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<OperationalPicturePage />} />
           <Route path="/missions" element={<PatrolMissionPage />} />
+          <Route path="/control" element={<CommandControlPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
