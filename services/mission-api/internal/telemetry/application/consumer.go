@@ -34,9 +34,33 @@ type Receipt struct {
 
 	MissingFrames int64
 	FrameBytes    int
+	// Command is what the gateway says became of an order, when this entry
+	// carries that too.
+	Command *CommandReport
 	// SensorsJSON is the sensors exactly as published, stored so the receipt
 	// log can be read back without reconstructing it.
 	SensorsJSON []byte
+}
+
+// CommandReport is what the gateway observed about an order.
+//
+// The telemetry consumer does not interpret it: command state belongs to the
+// Command & Control service, so this is handed straight on. Carrying it here
+// keeps one stream and one receipt log rather than a second delivery path for
+// the few bytes an order needs.
+type CommandReport struct {
+	CommandID string
+	Event     string
+	Detail    string
+}
+
+// CommandReports applies what the gateway observed about orders.
+//
+// The port is defined here, consumer-side, and satisfied by the Command &
+// Control service. Applying is idempotent: the stream re-delivers, and a
+// receipt may carry the same order twice.
+type CommandReports interface {
+	Apply(ctx context.Context, report CommandReport, at time.Time) error
 }
 
 // Rejection is why a frame was refused.
@@ -90,6 +114,7 @@ type Announce func(ctx context.Context, unitID string)
 type Consumer struct {
 	repository Repository
 	announce   Announce
+	commands   CommandReports
 }
 
 // NewConsumer wires a consumer to its repository.
@@ -108,6 +133,13 @@ type Option func(*Consumer)
 // consumer is silent, which is what the ingest path alone needs.
 func WithAnnounce(announce Announce) Option {
 	return func(c *Consumer) { c.announce = announce }
+}
+
+// WithCommandReports lets the consumer pass on what the gateway observed about
+// orders. Without it command reports on the stream are ignored, which is how
+// the ingest path ran before orders existed.
+func WithCommandReports(commands CommandReports) Option {
+	return func(c *Consumer) { c.commands = commands }
 }
 
 // changed reports one unit as changed, if anybody is listening. Announcing is
@@ -131,6 +163,16 @@ func (c *Consumer) Handle(ctx context.Context, receipt Receipt) error {
 	}
 	if receipt.ReceivedAt.IsZero() {
 		return fmt.Errorf("%w: no receipt time", ErrUnusableReceipt)
+	}
+
+	// An order's fate is applied before the frame's values, because an entry
+	// that carries only a command report carries nothing else: the
+	// de-duplication below is about telemetry, and a report must not be
+	// dropped because the platform has seen the frame it rode in on.
+	if receipt.Command != nil && c.commands != nil {
+		if err := c.commands.Apply(ctx, *receipt.Command, receipt.ReceivedAt); err != nil {
+			return err
+		}
 	}
 
 	seen, err := c.repository.Seen(ctx, receipt.EventID)

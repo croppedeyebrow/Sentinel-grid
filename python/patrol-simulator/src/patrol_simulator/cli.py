@@ -53,6 +53,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="repeat the scenario until interrupted, for a live demo",
     )
     parser.add_argument(
+        "--drop-acks",
+        type=int,
+        default=0,
+        help="throw away this many order acknowledgements, to see the platform repeat an order",
+    )
+    parser.add_argument(
         "--pause",
         type=float,
         default=0.0,
@@ -91,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     with GatewayClient(arguments.gateway, token) as client:
         while True:
             run = generate(scenario, run_window(scenario))
-            report = send_run(run, client)
+            report = send_run(run, client, drop_acks=arguments.drop_acks)
 
             print(
                 json.dumps(
@@ -105,6 +111,7 @@ def main(argv: list[str] | None = None) -> int:
                             {"code": answer.code, "sequence": answer.frame.sequence}
                             for answer in report.refused()
                         ],
+                        "commands": report.commands(),
                     },
                     ensure_ascii=False,
                 )

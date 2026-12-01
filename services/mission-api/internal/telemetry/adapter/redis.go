@@ -266,6 +266,14 @@ type wireEvent struct {
 		Detail string `json:"detail"`
 	} `json:"rejection"`
 	FrameBytes int `json:"frameBytes"`
+	// Command is what the gateway says became of an order. It travels on the
+	// same stream because the gateway carries orders but writes none of their
+	// state: one writer per kind of state, as with telemetry itself.
+	Command *struct {
+		CommandID string `json:"commandId"`
+		Event     string `json:"event"`
+		Detail    string `json:"detail"`
+	} `json:"command"`
 }
 
 // wireSensors reads the values out of the published sensors object without
@@ -309,6 +317,13 @@ func decodeReceipt(message redis.XMessage) (application.Receipt, error) {
 	}
 	if wire.MissingFrames != nil {
 		receipt.MissingFrames = *wire.MissingFrames
+	}
+	if wire.Command != nil {
+		receipt.Command = &application.CommandReport{
+			CommandID: wire.Command.CommandID,
+			Event:     wire.Command.Event,
+			Detail:    wire.Command.Detail,
+		}
 	}
 	if wire.Rejection != nil {
 		receipt.Rejection = &application.Rejection{

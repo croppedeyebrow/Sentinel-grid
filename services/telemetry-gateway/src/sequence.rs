@@ -198,6 +198,7 @@ mod tests {
                 battery: Some(80),
                 ..Sensors::default()
             },
+            command_ack: None,
         }
     }
 

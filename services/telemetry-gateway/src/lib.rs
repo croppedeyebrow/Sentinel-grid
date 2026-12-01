@@ -11,6 +11,7 @@
 //! still published as a receipt with the reason, so the platform keeps the
 //! fact of receipt.
 
+pub mod command;
 pub mod config;
 pub mod event;
 pub mod frame;
@@ -19,5 +20,6 @@ pub mod publisher;
 pub mod registry;
 pub mod sequence;
 
+pub use command::{AckOutcome, CommandAck, CommandRecord, CommandSource, PendingCommand};
 pub use frame::{decode, validate, Frame, Limits, Position, Rejection, Sensors};
 pub use sequence::{Classification, SessionTracker};

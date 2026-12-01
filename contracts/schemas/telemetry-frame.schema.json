@@ -4,10 +4,19 @@
   "title": "Telemetry frame",
   "description": "One frame as a patrol unit reports it to the gateway. A frame carries the moment the values were measured, which is not the moment they arrive, and may report any subset of the sensors: a unit that only measured its battery sends only a battery.",
   "type": "object",
-  "required": ["unitId", "sessionId", "sequence", "observedAt", "sensors"],
+  "required": [
+    "unitId",
+    "sessionId",
+    "sequence",
+    "observedAt",
+    "sensors"
+  ],
   "additionalProperties": false,
   "properties": {
-    "unitId": { "type": "string", "minLength": 1 },
+    "unitId": {
+      "type": "string",
+      "minLength": 1
+    },
     "sessionId": {
       "type": "string",
       "minLength": 1,
@@ -23,7 +32,39 @@
       "format": "date-time",
       "description": "When the unit measured the values. A measurement claiming to be ahead of the gateway's clock by more than the allowed skew is refused."
     },
-    "sensors": { "$ref": "#/$defs/sensors" }
+    "sensors": {
+      "$ref": "#/$defs/sensors"
+    },
+    "commandAck": {
+      "description": "The order this frame is answering, if any. A unit answers by id, so losing an answer costs a repeat rather than a second effect, and the platform applies the first answer only. 'discarded' is how a unit reports an order that reached it after its moment had passed — it was not executed, and saying so is not a failure of the unit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commandId",
+        "outcome"
+      ],
+      "properties": {
+        "commandId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "outcome": {
+          "description": "accepted: the unit has it and will carry it out. completed: it is done. failed: it could not. discarded: it arrived too late to be worth doing.",
+          "type": "string",
+          "enum": [
+            "accepted",
+            "completed",
+            "failed",
+            "discarded"
+          ]
+        },
+        "detail": {
+          "description": "What the unit says about a failure, for the receipt log.",
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    }
   },
   "$defs": {
     "sensors": {
@@ -32,18 +73,39 @@
       "minProperties": 1,
       "additionalProperties": false,
       "properties": {
-        "position": { "$ref": "#/$defs/position" },
-        "battery": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "link": { "type": "integer", "minimum": 0, "maximum": 100 }
+        "position": {
+          "$ref": "#/$defs/position"
+        },
+        "battery": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "link": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
       }
     },
     "position": {
       "type": "object",
-      "required": ["latitude", "longitude"],
+      "required": [
+        "latitude",
+        "longitude"
+      ],
       "additionalProperties": false,
       "properties": {
-        "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
-        "longitude": { "type": "number", "minimum": -180, "maximum": 180 }
+        "latitude": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
       }
     }
   }

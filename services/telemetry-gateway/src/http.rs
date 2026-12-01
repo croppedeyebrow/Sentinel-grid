@@ -1,4 +1,4 @@
-﻿//! HTTP surface of the gateway.
+//! HTTP surface of the gateway.
 //!
 //! Endpoints are published in `contracts/README.md`. The order of checks is
 //! the point of this module: identity, then size, then schema, then values,
@@ -18,6 +18,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tokio::sync::Mutex;
 
+use crate::command::{CommandRecord, CommandSource, PendingCommand};
 use crate::config::Config;
 use crate::event::{Outcome, TelemetryEvent};
 use crate::frame::{validate, Frame, Rejection};
@@ -51,6 +52,9 @@ struct Receipt {
     last_accepted_sequence: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     missing_frames: Option<u64>,
+    /// An approved order, attached to the answer the unit was getting anyway.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    command: Option<PendingCommand>,
 }
 
 /// Answer for a frame that may not enter the platform.
@@ -97,6 +101,7 @@ pub struct AppState {
     registry: UnitRegistry,
     tracker: Mutex<SessionTracker>,
     resume: Mutex<HashMap<String, ResumePoint>>,
+    commands: Option<CommandSource>,
 }
 
 impl AppState {
@@ -109,7 +114,19 @@ impl AppState {
             registry,
             tracker: Mutex::new(SessionTracker::new()),
             resume: Mutex::new(HashMap::new()),
+            commands: None,
         }
+    }
+
+    /// Lets the gateway carry approved orders on its receipts.
+    ///
+    /// Without it the gateway is telemetry-only, which is how it ran before
+    /// this slice and how it still runs if the platform has no commands to
+    /// give.
+    #[must_use]
+    pub fn carrying_commands(mut self, commands: CommandSource) -> Self {
+        self.commands = Some(commands);
+        self
     }
 }
 
@@ -270,13 +287,26 @@ async fn accept_frame(
         tracker.classify(&frame)
     };
 
-    let event = TelemetryEvent::applied(
+    let mut event = TelemetryEvent::applied(
         new_event_id(),
         &frame,
         classification,
         received_at,
         frame_bytes,
     );
+
+    // A unit's answer to an order rides in on the frame it was sending
+    // anyway. The platform applies the first answer only, so a repeat after a
+    // lost answer costs a repeat and not a second effect.
+    if let Some(ack) = frame.command_ack.as_ref() {
+        event.command = Some(CommandRecord::answered(ack));
+        tracing::info!(
+            unit = %frame.unit_id,
+            command = %ack.command_id,
+            outcome = ?ack.outcome,
+            "unit answered an order"
+        );
+    }
 
     if let Err(error) = state.publisher.publish(&event).await {
         // Nothing is recorded as received, because nothing was forwarded. A
@@ -291,6 +321,54 @@ async fn accept_frame(
     }
 
     let last_accepted = note_progress(&state, &frame, classification, received_at).await;
+
+    // An approved order goes out on this answer. It is read after the frame
+    // has been published, so a unit is never told to do something on the back
+    // of telemetry the platform failed to keep.
+    let pending = match state.commands.as_ref() {
+        Some(source) => source.pending(&frame.unit_id, received_at).await,
+        None => None,
+    };
+    if let Some(command) = pending.as_ref() {
+        // The dispatch is reported on the stream, because command state is
+        // written in one place and this is not it.
+        let dispatch = TelemetryEvent::command_only(
+            new_event_id(),
+            &frame.unit_id,
+            received_at,
+            CommandRecord::dispatched(command.command_id.clone()),
+        );
+        if let Err(error) = state.publisher.publish(&dispatch).await {
+            // The order is not handed out if the platform cannot be told it
+            // went out: a unit acting on an order nobody recorded is the one
+            // outcome worse than a late order.
+            tracing::error!(error = %error, "cannot publish a command dispatch");
+            return (
+                StatusCode::ACCEPTED,
+                Json(Receipt {
+                    outcome: classification.into(),
+                    unit_id: frame.unit_id,
+                    session_id: frame.session_id,
+                    sequence: frame.sequence,
+                    received_at,
+                    last_accepted_sequence: last_accepted,
+                    missing_frames: match classification {
+                        Classification::Gap { missing } => Some(missing),
+                        _ => None,
+                    },
+                    command: None,
+                }),
+            )
+                .into_response();
+        }
+
+        tracing::info!(
+            unit = %frame.unit_id,
+            command = %command.command_id,
+            kind = %command.kind,
+            "order dispatched on a receipt"
+        );
+    }
 
     tracing::info!(
         unit = %frame.unit_id,
@@ -313,6 +391,7 @@ async fn accept_frame(
                 Classification::Gap { missing } => Some(missing),
                 _ => None,
             },
+            command: pending,
         }),
     )
         .into_response()

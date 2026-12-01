@@ -78,8 +78,11 @@ const (
 type Command struct {
 	ID     string
 	UnitID string
-	Kind   Kind
-	Status Status
+	// Callsign is carried so a screen and a log can name the unit without a
+	// second lookup; it is the unit's, not the order's.
+	Callsign string
+	Kind     Kind
+	Status   Status
 
 	// Session is the session that ordered it, kept so a later write can be
 	// checked against the lease that authorised the first one.
@@ -251,6 +254,7 @@ func Request(
 	return Command{
 		ID:          id,
 		UnitID:      unit.ID,
+		Callsign:    unit.Callsign,
 		Kind:        kind,
 		Status:      StatusRequested,
 		Session:     session,
@@ -392,6 +396,23 @@ func (c Command) Lapse(now time.Time) (Command, bool) {
 	lapsed.Status = StatusExpired
 	lapsed.ReportedAt = &now
 	return lapsed, true
+}
+
+// Discard records a unit refusing a stale instruction.
+//
+// The unit did as `도메인_지식/02_무인기_비행_통신_안전.md` asks and dropped an
+// order whose moment had passed. That is an expiry, not a failure: nothing was
+// asked of the unit in time, and recording it as a failure would blame the
+// unit for the platform's lateness.
+func (c Command) Discard(at time.Time) (Command, bool) {
+	if c.Ended() {
+		return c, false
+	}
+
+	discarded := c.next()
+	discarded.Status = StatusExpired
+	discarded.ReportedAt = &at
+	return discarded, true
 }
 
 // Unit is what the command rules need to know about a unit: enough to decide

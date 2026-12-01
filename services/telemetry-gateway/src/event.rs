@@ -75,6 +75,12 @@ pub struct TelemetryEvent {
     pub rejection: Option<RejectionRecord>,
     /// Size of what arrived, so an oversized frame is still accounted for.
     pub frame_bytes: usize,
+    /// What became of an order, when this event carries that too.
+    ///
+    /// The gateway reports; it never writes command state. One writer per kind
+    /// of state is the same rule telemetry follows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<crate::command::CommandRecord>,
 }
 
 impl TelemetryEvent {
@@ -102,6 +108,36 @@ impl TelemetryEvent {
             },
             rejection: None,
             frame_bytes,
+            command: None,
+        }
+    }
+
+    /// Builds an event that reports only what became of an order.
+    ///
+    /// It carries no sensors and no sequence: nothing was measured, and the
+    /// platform's command state is what this event moves. The outcome is the
+    /// one the carrying frame already had, so a consumer that only cares about
+    /// telemetry can ignore it.
+    #[must_use]
+    pub fn command_only(
+        event_id: String,
+        unit_id: &str,
+        received_at: DateTime<Utc>,
+        command: crate::command::CommandRecord,
+    ) -> Self {
+        Self {
+            event_id,
+            outcome: Outcome::Accepted,
+            unit_id: Some(unit_id.to_owned()),
+            session_id: None,
+            sequence: None,
+            observed_at: None,
+            received_at,
+            sensors: None,
+            missing_frames: None,
+            rejection: None,
+            frame_bytes: 0,
+            command: Some(command),
         }
     }
 
@@ -140,6 +176,7 @@ impl TelemetryEvent {
                 detail: rejection.detail(),
             }),
             frame_bytes,
+            command: None,
         }
     }
 }
@@ -171,6 +208,7 @@ mod tests {
                 battery: Some(82),
                 link: None,
             },
+            command_ack: None,
         }
     }
 

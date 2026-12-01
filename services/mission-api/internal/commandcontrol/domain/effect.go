@@ -96,7 +96,7 @@ func (c Command) Verify(evidence Evidence, window time.Duration, now time.Time) 
 		return Verdict{Effect: EffectPending, Gaps: []Gap{GapTooEarly}}
 	}
 
-	if gaps := evidence.gaps(); len(gaps) > 0 {
+	if gaps := evidence.Gaps(); len(gaps) > 0 {
 		return Verdict{Effect: EffectUnknown, Gaps: gaps}
 	}
 
@@ -112,9 +112,11 @@ func (c Command) Verify(evidence Evidence, window time.Duration, now time.Time) 
 	return Verdict{Effect: EffectNotObserved}
 }
 
-// gaps lists every reason this evidence cannot decide, rather than the first.
-// An operator fixing one gap should not discover a second one afterwards.
-func (e Evidence) gaps() []Gap {
+// Gaps lists every reason this evidence cannot decide, rather than the first.
+//
+// An operator fixing one gap should not discover a second one afterwards, and
+// a console can show before ordering that the answer may be UNKNOWN.
+func (e Evidence) Gaps() []Gap {
 	gaps := make([]Gap, 0, 3)
 	if !e.Streaming {
 		gaps = append(gaps, GapSilent)

@@ -4,23 +4,47 @@
   "title": "Telemetry frame receipt",
   "description": "What the gateway answers for an accepted frame. The outcome says where the frame sat in its session's sequence, and lastAcceptedSequence is the resume point a reconnecting unit needs — a unit holding buffered frames can continue from there without resending what already arrived.",
   "type": "object",
-  "required": ["outcome", "unitId", "sessionId", "sequence", "receivedAt", "lastAcceptedSequence"],
+  "required": [
+    "outcome",
+    "unitId",
+    "sessionId",
+    "sequence",
+    "receivedAt",
+    "lastAcceptedSequence"
+  ],
   "additionalProperties": false,
   "properties": {
     "outcome": {
-      "enum": ["ACCEPTED", "DUPLICATE", "OUT_OF_ORDER", "GAP"],
+      "enum": [
+        "ACCEPTED",
+        "DUPLICATE",
+        "OUT_OF_ORDER",
+        "GAP"
+      ],
       "description": "ACCEPTED: the expected frame, or the first of a session. DUPLICATE: this sequence was already seen, nothing is applied. OUT_OF_ORDER: behind the session's progress, applied per sensor only where the measurement is newer. GAP: ahead of the expected sequence, applied, with the missing range recorded."
     },
-    "unitId": { "type": "string", "minLength": 1 },
-    "sessionId": { "type": "string", "minLength": 1 },
-    "sequence": { "type": "integer", "minimum": 1 },
+    "unitId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sessionId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
     "receivedAt": {
       "type": "string",
       "format": "date-time",
       "description": "When the gateway accepted the frame, which together with observedAt decides whether the measurement may prove a position."
     },
     "lastAcceptedSequence": {
-      "type": ["integer", "null"],
+      "type": [
+        "integer",
+        "null"
+      ],
       "minimum": 1,
       "description": "Highest sequence accepted for this unit across sessions. A late frame does not move it backwards."
     },
@@ -28,13 +52,56 @@
       "type": "integer",
       "minimum": 1,
       "description": "How many sequence numbers were skipped. Present only when the outcome is GAP."
+    },
+    "command": {
+      "description": "A pending order, attached to the answer the unit was getting anyway. Nothing new is opened to carry it, which is why the platform did not have to re-open the question of a second credential. Dispatch is at-least-once: the same order may be attached again if its answer was lost, so a unit must treat a repeat by id as the same instruction. Absent when the unit has nothing to do.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commandId",
+        "kind",
+        "validUntil"
+      ],
+      "properties": {
+        "commandId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "https://sentinel-grid.local/schemas/command-control.schema.json#/$defs/orderKind"
+        },
+        "validUntil": {
+          "description": "After this the order is not worth doing and the unit discards it rather than executing a stale instruction.",
+          "type": "string",
+          "format": "date-time"
+        }
+      }
     }
   },
   "allOf": [
     {
-      "if": { "properties": { "outcome": { "const": "GAP" } }, "required": ["outcome"] },
-      "then": { "required": ["missingFrames"] },
-      "else": { "not": { "required": ["missingFrames"] } }
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "GAP"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "missingFrames"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "missingFrames"
+          ]
+        }
+      }
     }
   ]
 }

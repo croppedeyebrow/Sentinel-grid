@@ -14,6 +14,8 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	commandadapter "github.com/croppedeyebrow/sentinel-grid/services/mission-api/internal/commandcontrol/adapter"
+	commandapp "github.com/croppedeyebrow/sentinel-grid/services/mission-api/internal/commandcontrol/application"
 	pictureadapter "github.com/croppedeyebrow/sentinel-grid/services/mission-api/internal/operationalpicture/adapter"
 	pictureapp "github.com/croppedeyebrow/sentinel-grid/services/mission-api/internal/operationalpicture/application"
 	picturedomain "github.com/croppedeyebrow/sentinel-grid/services/mission-api/internal/operationalpicture/domain"
@@ -87,6 +89,13 @@ func run(logger *slog.Logger) error {
 		NewLiveHandler(pictureService, liveService, hub, settings.AllowedOrigins, logger).
 		Register(mux)
 
+	// Command & Control: the first writes that can move a machine. Control,
+	// orders and their effect all go through one service, and every write
+	// re-reads the lease inside its own transaction.
+	commandRepository := commandadapter.NewPostgresRepository(pool)
+	commandService := commandapp.NewService(commandRepository, ids.NewUUID)
+	commandadapter.NewHandler(commandService, logger).Register(mux)
+
 	streamReader := telemetryadapter.NewStreamReader(
 		streamClient,
 		telemetryadapter.StreamConfig{
@@ -97,6 +106,9 @@ func run(logger *slog.Logger) error {
 		telemetryapp.NewConsumer(
 			telemetryadapter.NewPostgresRepository(pool),
 			telemetryapp.WithAnnounce(announceChange(liveService, hub, logger)),
+			// Orders ride the telemetry stream, so what became of them is
+			// applied by the service that owns command state.
+			telemetryapp.WithCommandReports(commandapp.NewStreamReports(commandService)),
 		),
 		logger,
 	)

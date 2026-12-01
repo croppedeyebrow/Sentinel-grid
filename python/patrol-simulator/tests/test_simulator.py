@@ -339,3 +339,68 @@ def test_a_dropout_cannot_silence_a_unit_entirely():
                 ],
             }
         )
+
+
+class _Gateway:
+    """A gateway that hands out one order and records what it is answered."""
+
+    def __init__(self, order_after: int = 1, repeat_until_acked: bool = True):
+        self.sent: list[dict] = []
+        self.acks: list[dict] = []
+        self._order_after = order_after
+        self._repeat = repeat_until_acked
+        self._acked = False
+        self._frames = 0
+
+    def send(self, frame, command_ack=None):
+        from patrol_simulator.sender import Answer
+
+        self._frames += 1
+        if command_ack is not None:
+            self.acks.append(command_ack)
+            self._acked = True
+
+        body: dict = {"outcome": "ACCEPTED"}
+        # The order rides out on the answer, and keeps riding out until it is
+        # answered — dispatch is at-least-once.
+        if self._frames >= self._order_after and (not self._acked or not self._repeat):
+            body["command"] = {
+                "commandId": "cmd-1",
+                "kind": "HOLD",
+                "validUntil": "2026-12-01T09:01:00Z",
+            }
+
+        self.sent.append(body)
+        return Answer(status=202, code="ACCEPTED", body=body, frame=frame)
+
+
+def test_a_unit_answers_the_order_on_its_next_frame():
+    from patrol_simulator.sender import send_run
+
+    run = generate(scenario("nominal"), STARTED_AT)
+    gateway = _Gateway()
+
+    report = send_run(run, gateway)
+
+    # The order arrived on one answer and was acknowledged on the next frame,
+    # by id.
+    assert report.acknowledged == ["cmd-1"]
+    assert gateway.acks[0] == {"commandId": "cmd-1", "outcome": "accepted"}
+    assert report.commands()["distinct"] == 1
+
+
+def test_a_lost_acknowledgement_makes_the_platform_repeat_the_order():
+    # The platform must hand the same order out again, and the unit must answer
+    # by id so one order sent twice is not two instructions.
+    from patrol_simulator.sender import send_run
+
+    run = generate(scenario("nominal"), STARTED_AT)
+    gateway = _Gateway()
+
+    report = send_run(run, gateway, drop_acks=1)
+
+    assert report.dropped_acks == ["cmd-1"]
+    assert report.acknowledged == ["cmd-1"]
+    # Dispatched more than once, but always the same order.
+    assert report.commands()["dispatched"] > 1
+    assert report.commands()["distinct"] == 1

@@ -51,6 +51,12 @@ pub struct Frame {
     pub observed_at: DateTime<Utc>,
     /// The sensors this frame reports.
     pub sensors: Sensors,
+    /// The order this frame is answering, if any.
+    ///
+    /// A unit answers by order id, so losing an answer costs a repeat rather
+    /// than a second effect: the platform applies the first answer only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_ack: Option<crate::command::CommandAck>,
 }
 
 /// Why a frame may not enter the platform. Every variant carries a stable code

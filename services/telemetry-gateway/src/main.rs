@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use sentinel_telemetry_gateway::command::CommandSource;
 use sentinel_telemetry_gateway::config::Config;
 use sentinel_telemetry_gateway::http::{router, AppState};
 use sentinel_telemetry_gateway::publisher::StreamPublisher;
@@ -39,7 +40,11 @@ async fn run() -> Result<(), String> {
 
     let address = config.bind_address.clone();
     let stream_key = config.stream_key.clone();
-    let state = Arc::new(AppState::new(config, publisher, registry));
+    // The gateway reads approved orders with the same read-only credential it
+    // uses for the unit registry, and writes none of them: command state has
+    // one writer, which is the Mission API.
+    let commands = CommandSource::new(config.postgres_dsn.clone());
+    let state = Arc::new(AppState::new(config, publisher, registry).carrying_commands(commands));
 
     let listener = tokio::net::TcpListener::bind(&address)
         .await
